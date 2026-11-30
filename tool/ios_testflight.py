@@ -21,7 +21,7 @@ import zipfile
 TEAM = 'HBD765T7G9'
 BUNDLE = 'com.mekidoapps.vendingnavi'
 PROFILE_NAME = 'VendingNavi AppStore'
-LOCK_SHA256 = 'cdb3cce8ae483fc2d6abd6e24b35db8ada50a6cb380db86e64862e37906ac8c9'
+LOCK_SHA256 = '432db3e9c79592bb94cdd2f7a8480187d4eee5b9d2937fa5d7c670da76bbf50b'
 SERVICES = ('GOOGLE_MAPS_IOS_API_KEY', 'GOOGLE_SIGN_IN_IOS_CLIENT_ID',
             'GOOGLE_SIGN_IN_REVERSED_CLIENT_ID')
 ROOT = Path(__file__).resolve().parent.parent
