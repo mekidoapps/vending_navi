@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/v2_spacing.dart';
+import '../../facility_review/presentation/facility_records_screen.dart';
 import 'osm_license_links.dart';
 
 class V2DataLicensesScreen extends StatelessWidget {
@@ -14,6 +15,20 @@ class V2DataLicensesScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(V2Spacing.md),
           children: <Widget>[
+            ListTile(
+              key: const Key('externalInstallationRecords'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.apartment_outlined),
+              title: const Text('自販機の設置資料'),
+              subtitle: const Text('自治体の設備情報・撮影時の商品記録'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const FacilityRecordsScreen(),
+                ),
+              ),
+            ),
+            const Divider(),
             Text(
               'OpenStreetMap',
               style: Theme.of(context).textTheme.titleLarge,
