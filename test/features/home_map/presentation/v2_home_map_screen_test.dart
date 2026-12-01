@@ -56,6 +56,13 @@ void main() {
     expect(tester.getTopLeft(attribution).dy, lessThan(150));
     expect(tester.getBottomLeft(attribution).dy, lessThan(200));
 
+    await tester.tap(find.byTooltip('ピンの見方'));
+    await tester.pumpAndSettle();
+    expect(find.text('OpenStreetMap'), findsOneWidget);
+    expect(find.textContaining('OSMの設置場所は表示されません'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+
     final searchSize = tester.getSize(find.byKey(const Key('searchMapAction')));
     final registerSize = tester.getSize(
       find.byKey(const Key('registerMapAction')),

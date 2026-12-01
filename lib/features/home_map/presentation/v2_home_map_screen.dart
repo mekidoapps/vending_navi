@@ -192,7 +192,11 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
                   blockedContent,
                 ),
                 const V2MapHeader(
-                  title: _AppLabel(),
+                  title: Wrap(
+                    spacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [_AppLabel(), _PinLegendButton()],
+                  ),
                   attribution: _OsmAttributionOverlay(),
                 ),
                 if (osmState.result.dense &&
@@ -875,6 +879,51 @@ class _AppLabel extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PinLegendButton extends StatelessWidget {
+  const _PinLegendButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      borderRadius: V2Radius.control,
+      child: IconButton(
+        tooltip: 'ピンの見方',
+        icon: const Icon(Icons.legend_toggle),
+        onPressed: () => showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('ピンの見方'),
+            scrollable: true,
+            content: const Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('投稿された自販機', style: TextStyle(fontWeight: FontWeight.bold)),
+                Text('青　商品確認済み\n橙　取り扱いを推定\n水色　商品情報なし\n紫　選択中'),
+                SizedBox(height: 12),
+                Text(
+                  'OpenStreetMap',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                Text('緑　飲料自販機の設置場所\n黄　エリア内の台数（タップで拡大）'),
+                SizedBox(height: 12),
+                Text('商品・ジャンルで探すときは、OSMの設置場所は表示されません。'),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('閉じる'),
+              ),
+            ],
+          ),
         ),
       ),
     );

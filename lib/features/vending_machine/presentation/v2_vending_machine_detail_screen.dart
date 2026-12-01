@@ -23,7 +23,7 @@ import '../../product_search/application/product_search_selection_controller.dar
 import '../application/models/vending_machine_detail_data.dart';
 import '../application/vending_machine_detail_search_priority.dart';
 import '../application/vending_machine_detail_block_filter.dart';
-import '../application/providers/external_map_service_provider.dart';
+import 'open_machine_directions.dart';
 import '../application/providers/vending_machine_detail_providers.dart';
 import '../domain/entities/vending_machine_enums.dart';
 import '../domain/entities/public_machine_photo.dart';
@@ -68,8 +68,12 @@ class V2VendingMachineDetailScreen extends ConsumerWidget {
                       blockedPhotoIds: blocked.photoIds,
                       selectedProduct: selectedProduct,
                       selectedGenre: selectedGenre,
-                      onDirectionsPressed: () =>
-                          _openDirections(context, ref, data),
+                      onDirectionsPressed: () => openMachineDirections(
+                        context,
+                        ref,
+                        latitude: data.machine.location.latitude,
+                        longitude: data.machine.location.longitude,
+                      ),
                       onUpdatePressed: data.machine.isLegacy
                           ? null
                           : () => _openUpdateMenu(context, ref),
@@ -154,67 +158,6 @@ class V2VendingMachineDetailScreen extends ConsumerWidget {
         const SnackBar(content: Text('ログイン状態を確認できませんでした。もう一度お試しください。')),
       );
     }
-  }
-
-  Future<void> _openDirections(
-    BuildContext context,
-    WidgetRef ref,
-    VendingMachineDetailData data,
-  ) async {
-    final location = data.machine.location;
-    var useAppleMaps = false;
-    if (ref.read(appleMapsAvailableProvider)) {
-      final choice = await showModalBottomSheet<bool>(
-        context: context,
-        builder: (sheetContext) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('徒歩経路を開くアプリ'),
-              ),
-              ListTile(
-                key: const Key('chooseAppleMaps'),
-                leading: const Icon(Icons.map_outlined),
-                title: const Text('Appleマップ'),
-                onTap: () => Navigator.pop(sheetContext, true),
-              ),
-              ListTile(
-                key: const Key('chooseGoogleMaps'),
-                leading: const Icon(Icons.map_outlined),
-                title: const Text('Google Maps'),
-                onTap: () => Navigator.pop(sheetContext, false),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(sheetContext),
-                child: const Text('キャンセル'),
-              ),
-            ],
-          ),
-        ),
-      );
-      if (choice == null || !context.mounted) return;
-      useAppleMaps = choice;
-    }
-    final opened = await ref
-        .read(
-          useAppleMaps
-              ? appleExternalMapServiceProvider
-              : externalMapServiceProvider,
-        )
-        .openWalkingDirections(
-          latitude: location.latitude,
-          longitude: location.longitude,
-        );
-
-    if (!context.mounted || opened) {
-      return;
-    }
-
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('地図アプリを開けませんでした')));
   }
 }
 
@@ -399,28 +342,24 @@ class _DetailBody extends StatelessWidget {
           title: '設置情報',
           child: Column(
             children: <Widget>[
-              _InfoRow(
-                icon: Icons.business_rounded,
-                label: 'メーカー',
-                value: data.manufacturerName,
-              ),
-              const SizedBox(height: V2Spacing.sm),
-              _InfoRow(
-                icon: Icons.place_rounded,
-                label: '場所',
-                value: machine.placeDescription?.trim().isNotEmpty == true
-                    ? machine.placeDescription!.trim()
-                    : '場所の説明は未登録です',
-              ),
-              const SizedBox(height: V2Spacing.sm),
-              _InfoRow(
-                icon: Icons.location_on_outlined,
-                label: '位置',
-                value:
-                    '${machine.location.latitude.toStringAsFixed(5)}, '
-                    '${machine.location.longitude.toStringAsFixed(5)}',
-              ),
-              const SizedBox(height: V2Spacing.md),
+              if (machine.placeDescription?.trim().isNotEmpty == true) ...[
+                _InfoRow(
+                  icon: Icons.place_rounded,
+                  label: '場所',
+                  value: machine.placeDescription!.trim(),
+                ),
+                const SizedBox(height: V2Spacing.sm),
+              ],
+              if (machine.installationType != InstallationType.unknown) ...[
+                _InfoRow(
+                  icon: Icons.business_rounded,
+                  label: '設置場所',
+                  value: machine.installationType == InstallationType.indoor
+                      ? '屋内'
+                      : '屋外',
+                ),
+                const SizedBox(height: V2Spacing.sm),
+              ],
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -441,6 +380,12 @@ class _DetailBody extends StatelessWidget {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
+                    if (machine.lastProductUpdatedAt case final updated?) ...[
+                      Text(
+                        '商品情報の更新　${MaterialLocalizations.of(context).formatCompactDate(updated.toLocal())}',
+                      ),
+                      const SizedBox(height: V2Spacing.sm),
+                    ],
                     if (searchLabel != null) ...<Widget>[
                       _SearchPriorityNotice(label: searchLabel),
                       const SizedBox(height: V2Spacing.md),

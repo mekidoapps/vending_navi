@@ -11,6 +11,25 @@ void main() {
     east: 139.769,
   );
 
+  test('older snapshots keep optional site information unknown', () {
+    final fields = <String, dynamic>{'latitude': 34, 'longitude': 135};
+    final old = OsmMapPoint.fromData('osm:node:1', fields);
+    expect(old.indoor, isNull);
+    expect(old.surveyDate, isNull);
+    expect(old.electronicMoney, isNull);
+    final updated = OsmMapPoint.fromData('osm:node:1', {
+      ...fields,
+      'indoor': false,
+      'electronicMoney': true,
+      'surveyDate': '2026-11-20',
+      'rawManufacturer': 'テスト筐体メーカー',
+    });
+    expect(updated.indoor, isFalse);
+    expect(updated.electronicMoney, isTrue);
+    expect(updated.surveyDate, '2026-11-20');
+    expect(updated.manufacturer, 'テスト筐体メーカー');
+  });
+
   test('exact cover is bounded and includes the visible center', () {
     final cover = OsmCellCover.forBounds(tokyo, precision: 6, maxCells: 12);
     expect(cover, isNotNull);
