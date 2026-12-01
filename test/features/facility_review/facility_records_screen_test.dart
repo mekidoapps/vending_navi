@@ -57,4 +57,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('海軍壕公園・壕入口案内右'), findsOneWidget);
   });
+
+  testWidgets('県立長野図書館の異なる階を一覧から選べる', (tester) async {
+    await tester.pumpWidget(
+      DefaultAssetBundle(
+        bundle: _FixtureBundle(),
+        child: const MaterialApp(home: V2DataLicensesScreen()),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('externalInstallationRecords')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    final nagano = find.text('長野県');
+    await tester.scrollUntilVisible(
+      nagano,
+      180,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(nagano.last);
+    await tester.pumpAndSettle();
+    for (final location in ['中2階フリースペース', '3階フリースペース']) {
+      final listItem = find.textContaining(location);
+      await tester.scrollUntilVisible(
+        listItem,
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(listItem);
+      await tester.pumpAndSettle();
+      expect(find.text('県立長野図書館'), findsOneWidget);
+      expect(find.text(location), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+  });
 }

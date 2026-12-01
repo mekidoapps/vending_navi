@@ -18,6 +18,13 @@ String area(Map<String, dynamic> row) => [
   displayText(row['city']),
 ].whereType<String>().join(' ');
 
+String facilityListLocation(Map<String, dynamic> row) {
+  final location = displayText(row['installationPlace']);
+  final region = area(row);
+  if (location == null || placeName(row).contains(location)) return region;
+  return [region, location].where((text) => text.isNotEmpty).join(' · ');
+}
+
 String placeLabel(Map<String, dynamic> row) =>
     row['A'] == true ? '自販機単位の記録' : '施設単位の記録';
 
@@ -43,22 +50,38 @@ class FacilityDetail extends StatelessWidget {
               .join('、')
         : null;
     final sourceDateLabel = switch (data['dateKind']) {
-      'resource_modified' => '資料更新日',
+      'resource_modified' || 'source_page_updated' => '資料更新日',
+      'notice_publication' => '公告日',
       'source_row_updated' => '原資料の行更新日',
       'source_filename_month' => '資料ファイルの年月',
       '運用一覧の基準日' => '運用一覧の基準日',
       _ => '資料時点',
     };
     final otherSources = data['supplementarySources'];
+    final enrichmentSources = data['enrichmentSources'];
     final values = <String, String?>{
-      '所在地': displayText(data['address']) ?? displayText(area(data)),
+      '所在地':
+          displayText(data['address']) ??
+          displayText(data['facilityAddress']) ??
+          displayText(area(data)),
+      if (data['facilityCoordinates'] is Map) '施設の位置': '原資料に施設の代表座標があります。',
       '設置場所': displayText(data['installationPlace']),
       '現地確認日': displayText(data['surveyDate']),
+      if (data['reportedMachineCount'] is int &&
+          data['countReportingDate'] is String)
+        '過去の報告台数':
+            '${data['reportedMachineCount']}台（${data['countReportingDate']}時点）',
       '設置台数': data['machineCount'] is int ? '${data['machineCount']}台' : null,
       if (data['C'] == true) ...{
         'ブランド': displayText(data['brand']),
-        '運営会社': displayText(data['operator']),
+        (data['operatorRole'] == null ? '運営会社' : '設置事業契約の相手方'): displayText(
+          data['operator'],
+        ),
       },
+      '設置実績の対象期間': displayText(
+        data['installationEvidencePeriod'],
+      )?.replaceAll('/', ' ～ '),
+      '契約の対象期間・役割': displayText(data['operatorRole']),
       'メーカー（原典表記）': displayText(data['manufacturer']),
       '設置環境': data['indoor'] is bool
           ? (data['indoor'] ? '屋内' : '屋外')
@@ -116,6 +139,8 @@ class FacilityDetail extends StatelessWidget {
                         ? (data['coordinateKind'] == 'machine'
                               ? '原典に自販機の設置位置があります。'
                               : '原典で個々の自販機を特定できます。')
+                        : data['operatorRole'] != null
+                        ? '原典は設置事業者の契約資料です。個々の自販機の位置と稼働状況は未確認です。'
                         : '原典にこの施設への設置記載があります。個々の自販機の位置は未特定です。',
                   ),
                   if (data['D'] != true) const Text('販売商品は未確認です。'),
@@ -155,12 +180,19 @@ class FacilityDetail extends StatelessWidget {
                 title: Text(item.key),
                 subtitle: Text(item.value!),
               ),
+          if (displayText(data['facilityOfficialUrl']) case final url?)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _ReferenceButton(url: url, label: '施設公式サイト'),
+            ),
           const Divider(),
           Text('出典', style: theme.textTheme.titleMedium),
           if (displayText(data['date']) case final value?)
             Text('$sourceDateLabel　$value'),
           if (displayText(data['agreementMonth']) case final month?)
             Text('協定年月　$month'),
+          if (displayText(data['operatorSourceDate']) case final date?)
+            Text('設置事業者の資料日　$date'),
           if (data['sourceUpdatedAt'] != data['date'])
             if (displayText(data['sourceUpdatedAt']) case final date?)
               Text('資料更新日　$date'),
@@ -174,6 +206,8 @@ class FacilityDetail extends StatelessWidget {
             spacing: 12,
             children: [
               _ReferenceButton(url: data['sourceUrl'], label: '原資料を開く'),
+              if (displayText(data['operatorEvidenceUrl']) case final url?)
+                _ReferenceButton(url: url, label: '設置事業者の契約資料'),
               if (otherSources is List)
                 for (final url in otherSources.whereType<String>())
                   _ReferenceButton(url: url, label: '関連資料を開く'),
@@ -181,6 +215,44 @@ class FacilityDetail extends StatelessWidget {
                 _ReferenceButton(url: url, label: '利用条件を開く'),
             ],
           ),
+          if (enrichmentSources is List)
+            for (final entry in enrichmentSources.whereType<Map>()) ...[
+              const Divider(),
+              Text('施設情報の出典', style: theme.textTheme.titleMedium),
+              if (entry['fields'] is List)
+                Text(
+                  (entry['fields'] as List)
+                      .map(
+                        (f) => const {
+                          'facility': '施設名',
+                          'address': '住所',
+                          'city': '市区町村',
+                          'prefecture': '都道府県',
+                          'facilityOfficialUrl': '施設公式サイト',
+                          'facilityAddress': '施設の所在地',
+                          'facilityCoordinates': '施設の代表座標',
+                        }[f],
+                      )
+                      .whereType<String>()
+                      .join('・'),
+                ),
+              if (displayText(entry['title']) case final title?) Text(title),
+              if (entry['title'] != entry['attribution'])
+                if (displayText(entry['attribution']) case final credit?)
+                  Text(credit),
+              if (displayText(entry['license']) case final term?) Text(term),
+              if (displayText(entry['change']) case final change?) Text(change),
+              if (displayText(entry['conditions']) case final text?) Text(text),
+              Wrap(
+                spacing: 12,
+                children: [
+                  if (displayText(entry['sourceUrl']) case final url?)
+                    _ReferenceButton(url: url, label: '施設資料を開く'),
+                  if (displayText(entry['licenseUrl']) case final url?)
+                    _ReferenceButton(url: url, label: '施設資料の利用条件'),
+                ],
+              ),
+            ],
         ],
       ),
     );

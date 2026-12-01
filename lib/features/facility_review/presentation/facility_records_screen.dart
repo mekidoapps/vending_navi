@@ -84,7 +84,9 @@ class _FacilityRecordsScreenState extends State<FacilityRecordsScreen> {
                               : Icons.apartment_outlined,
                         ),
                         title: Text(placeName(row)),
-                        subtitle: Text('${area(row)}　${placeLabel(row)}'),
+                        subtitle: Text(
+                          '${facilityListLocation(row)}　${placeLabel(row)}',
+                        ),
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => FacilityDetail(row),
