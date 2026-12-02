@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router/app_route.dart';
+import '../../../shared/widgets/beverage_art.dart';
 import '../../../app/theme/v2_color_tokens.dart';
 import '../../../app/theme/v2_radius.dart';
 import '../../../app/theme/v2_spacing.dart';
@@ -205,6 +206,7 @@ class _FormalPhotoSection extends ConsumerWidget {
     );
     if (visible.isEmpty) return const SizedBox.shrink();
     return _SectionCard(
+      icon: Icons.photo_library_outlined,
       title: '写真',
       child: Column(
         children: <Widget>[
@@ -340,6 +342,7 @@ class _DetailBody extends StatelessWidget {
         const SizedBox(height: V2Spacing.md),
         _SectionCard(
           title: '設置情報',
+          icon: Icons.place_outlined,
           child: Column(
             children: <Widget>[
               if (machine.placeDescription?.trim().isNotEmpty == true) ...[
@@ -375,6 +378,7 @@ class _DetailBody extends StatelessWidget {
         const SizedBox(height: V2Spacing.md),
         _SectionCard(
           title: 'ドリンク',
+          icon: Icons.local_drink_outlined,
           child: visibleProducts.isEmpty
               ? _NoProducts(areProductsHidden: orderedProducts.isNotEmpty)
               : Column(
@@ -463,7 +467,7 @@ class _MachineHeaderCard extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.surfaceElevated,
+        color: colors.surfaceTint,
         borderRadius: V2Radius.card,
         border: Border.all(color: colors.border),
       ),
@@ -472,6 +476,26 @@ class _MachineHeaderCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
+            Row(
+              children: [
+                Icon(
+                  Icons.location_on_rounded,
+                  color: colors.primaryStrong,
+                  size: 17,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  _osmSourceIdPattern.hasMatch(machine.id.value)
+                      ? '位置情報'
+                      : '自販機の登録情報',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: colors.primaryStrong,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
             Text(
               machine.name,
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
@@ -517,9 +541,14 @@ class _MachineHeaderCard extends StatelessWidget {
 }
 
 class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.title, required this.child});
+  const _SectionCard({
+    required this.title,
+    required this.icon,
+    required this.child,
+  });
 
   final String title;
+  final IconData icon;
   final Widget child;
 
   @override
@@ -537,12 +566,18 @@ class _SectionCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: colors.textPrimary,
-                fontWeight: FontWeight.w700,
-              ),
+            Row(
+              children: [
+                Icon(icon, size: 20, color: colors.primaryStrong),
+                const SizedBox(width: 7),
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: colors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: V2Spacing.md),
             child,
@@ -655,6 +690,8 @@ class _ProductRow extends ConsumerWidget {
       key: Key('detailProduct_${item.productId.value}'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        BeverageArt(genreId: item.genres.firstOrNull?.id, size: 45),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

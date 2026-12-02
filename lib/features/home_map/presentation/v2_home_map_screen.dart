@@ -49,6 +49,7 @@ import 'genre_search_marker_kind_resolver.dart';
 import 'product_search_marker_kind_resolver.dart';
 import 'vending_machine_map_block_filter.dart';
 import 'vending_machine_marker_kind.dart';
+import 'vending_map_pin_art.dart';
 import 'v2_map_header.dart';
 
 typedef V2HomeMapBuilder = Widget Function(BuildContext context);
@@ -409,7 +410,7 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
       return Marker(
         markerId: MarkerId(machine.id.value),
         position: LatLng(machine.location.latitude, machine.location.longitude),
-        icon: BitmapDescriptor.defaultMarkerWithHue(_markerHue(kind)),
+        icon: _markerArt(kind).descriptor,
         zIndexInt: kind == VendingMachineMarkerKind.selected ? 1000 : 0,
         onTap: () => _selectMachine(machine),
       );
@@ -422,9 +423,7 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
         Marker(
           markerId: MarkerId('osm-${point.sourceId}'),
           position: LatLng(point.latitude, point.longitude),
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            BitmapDescriptor.hueGreen,
-          ),
+          icon: VendingMapPinArt.osm.descriptor,
           clusterManagerId: _osmClusterId,
           infoWindow: InfoWindow(
             title: point.brand ?? point.operator ?? 'OSM自販機',
@@ -443,9 +442,7 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
         Marker(
           markerId: MarkerId('osm-cell-${cell.cellId}'),
           position: LatLng(cell.latitude, cell.longitude),
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            BitmapDescriptor.hueYellow,
-          ),
+          icon: VendingMapPinArt.aggregate.descriptor,
           infoWindow: InfoWindow(
             title: 'OSM自販機 約${cell.count}件',
             snippet: '拡大して表示',
@@ -501,12 +498,14 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
     );
   }
 
-  static double _markerHue(VendingMachineMarkerKind kind) {
+  static VendingMapPinArt _markerArt(VendingMachineMarkerKind kind) {
     return switch (kind) {
-      VendingMachineMarkerKind.selected => BitmapDescriptor.hueViolet,
-      VendingMachineMarkerKind.confirmedProducts => BitmapDescriptor.hueAzure,
-      VendingMachineMarkerKind.inferredProducts => BitmapDescriptor.hueOrange,
-      VendingMachineMarkerKind.locationOnly => BitmapDescriptor.hueCyan,
+      VendingMachineMarkerKind.selected => VendingMapPinArt.selected,
+      VendingMachineMarkerKind.confirmedProducts =>
+        VendingMapPinArt.confirmedProducts,
+      VendingMachineMarkerKind.inferredProducts =>
+        VendingMapPinArt.inferredProducts,
+      VendingMachineMarkerKind.locationOnly => VendingMapPinArt.locationOnly,
     };
   }
 
@@ -849,33 +848,38 @@ class _AppLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = V2ColorTokens.of(context);
-
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.surfaceElevated.withValues(alpha: 0.96),
+        color: colors.surfaceElevated,
         borderRadius: V2Radius.control,
         border: Border.all(color: colors.border),
         boxShadow: V2Shadows.mapFloating,
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: V2Spacing.sm,
-          vertical: V2Spacing.xs,
-        ),
+        padding: const EdgeInsets.fromLTRB(8, 7, 12, 7),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(
-              Icons.local_drink_rounded,
-              size: 18,
-              color: colors.primaryStrong,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.primaryStrong,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Padding(
+                padding: EdgeInsets.all(5),
+                child: Icon(
+                  Icons.local_drink_rounded,
+                  size: 17,
+                  color: Colors.white,
+                ),
+              ),
             ),
-            const SizedBox(width: V2Spacing.xs),
+            const SizedBox(width: 7),
             Text(
               '自販機ナビ',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
                 color: colors.textPrimary,
-                fontSize: 13,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
@@ -890,44 +894,126 @@ class _PinLegendButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      borderRadius: V2Radius.control,
-      child: IconButton(
-        tooltip: 'ピンの見方',
-        icon: const Icon(Icons.legend_toggle),
-        onPressed: () => showDialog<void>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('ピンの見方'),
-            scrollable: true,
-            content: const Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('投稿された自販機', style: TextStyle(fontWeight: FontWeight.bold)),
-                Text('青　商品確認済み\n橙　取り扱いを推定\n水色　商品情報なし\n紫　選択中'),
-                SizedBox(height: 12),
-                Text(
-                  'OpenStreetMap',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+    final colors = V2ColorTokens.of(context);
+    return Tooltip(
+      message: 'ピンの見方',
+      child: Material(
+        color: colors.surfaceElevated,
+        borderRadius: V2Radius.control,
+        child: InkWell(
+          borderRadius: V2Radius.control,
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('ピンの見方'),
+              scrollable: true,
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '投稿された自販機',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  const _LegendRow(
+                    VendingMapPinArt.confirmedProducts,
+                    '青',
+                    '商品確認済み',
+                  ),
+                  const _LegendRow(
+                    VendingMapPinArt.inferredProducts,
+                    '橙',
+                    '取り扱いを推定',
+                  ),
+                  const _LegendRow(
+                    VendingMapPinArt.locationOnly,
+                    '水色',
+                    '商品情報なし',
+                  ),
+                  const _LegendRow(VendingMapPinArt.selected, '紫', '選択中'),
+                  const Divider(height: 24),
+                  Text(
+                    'OpenStreetMap',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  const _LegendRow(VendingMapPinArt.osm, '緑', '飲料自販機の設置場所'),
+                  const _LegendRow(
+                    VendingMapPinArt.aggregate,
+                    '黄',
+                    'エリア内の台数（タップで拡大）',
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    '商品・ジャンルで探すときは、OSMの設置場所は表示されません。',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('閉じる'),
                 ),
-                Text('緑　飲料自販機の設置場所\n黄　エリア内の台数（タップで拡大）'),
-                SizedBox(height: 12),
-                Text('商品・ジャンルで探すときは、OSMの設置場所は表示されません。'),
               ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('閉じる'),
-              ),
-            ],
+          ),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              border: Border.all(color: colors.border),
+              borderRadius: V2Radius.control,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.layers_outlined,
+                  size: 19,
+                  color: colors.primaryStrong,
+                ),
+                const SizedBox(width: 4),
+                Text('凡例', style: Theme.of(context).textTheme.labelLarge),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _LegendRow extends StatelessWidget {
+  const _LegendRow(this.art, this.colorName, this.meaning);
+  final VendingMapPinArt art;
+  final String colorName, meaning;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Image.asset(
+          art.asset,
+          width: 18,
+          height: 22,
+          excludeFromSemantics: true,
+        ),
+        const SizedBox(width: 4),
+        SizedBox(
+          width: 30,
+          child: Text(colorName, style: Theme.of(context).textTheme.bodySmall),
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(meaning, style: Theme.of(context).textTheme.bodyMedium),
+        ),
+      ],
+    ),
+  );
 }
 
 class _OsmAttributionOverlay extends StatelessWidget {
@@ -1035,76 +1121,85 @@ class _ProductSearchPanelOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      minimum: const EdgeInsets.only(
-        left: V2Spacing.sm,
-        right: 104,
-        bottom: V2Spacing.md,
-      ),
-      child: Align(
-        alignment: Alignment.bottomRight,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final panelWidth = constraints.maxWidth
-                .clamp(196.0, 360.0)
-                .toDouble();
-            final desiredPanelHeight = (constraints.maxHeight * 0.70)
-                .clamp(320.0, 460.0)
-                .toDouble();
-            final panelHeight = desiredPanelHeight
-                .clamp(0.0, constraints.maxHeight)
-                .toDouble();
+    return LayoutBuilder(
+      builder: (context, viewport) {
+        // Reserve space for the map controls only while the available height
+        // can fit the full panel above them, including when the keyboard opens.
+        final aboveActions =
+            viewport.maxWidth < 500 && viewport.maxHeight >= 720;
+        return SafeArea(
+          minimum: EdgeInsets.only(
+            left: V2Spacing.sm,
+            right: aboveActions ? V2Spacing.sm : 104,
+            bottom: aboveActions ? 284 : V2Spacing.md,
+          ),
+          child: Align(
+            alignment: Alignment.bottomRight,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final panelWidth = constraints.maxWidth
+                    .clamp(196.0, 360.0)
+                    .toDouble();
+                final desiredPanelHeight =
+                    (constraints.maxHeight * (aboveActions ? .82 : .70))
+                        .clamp(320.0, 460.0)
+                        .toDouble();
+                final panelHeight = desiredPanelHeight
+                    .clamp(0.0, constraints.maxHeight)
+                    .toDouble();
 
-            return AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              reverseDuration: const Duration(milliseconds: 140),
-              transitionBuilder: (child, animation) {
-                final offset =
-                    Tween<Offset>(
-                      begin: const Offset(0.12, 0),
-                      end: Offset.zero,
-                    ).animate(
-                      CurvedAnimation(
-                        parent: animation,
-                        curve: Curves.easeOutCubic,
-                      ),
+                return AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  reverseDuration: const Duration(milliseconds: 140),
+                  transitionBuilder: (child, animation) {
+                    final offset =
+                        Tween<Offset>(
+                          begin: const Offset(0.12, 0),
+                          end: Offset.zero,
+                        ).animate(
+                          CurvedAnimation(
+                            parent: animation,
+                            curve: Curves.easeOutCubic,
+                          ),
+                        );
+
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(position: offset, child: child),
                     );
-
-                return FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(position: offset, child: child),
+                  },
+                  child: isOpen
+                      ? SizedBox(
+                          key: const ValueKey<String>('productSearchOpen'),
+                          width: panelWidth,
+                          height: panelHeight,
+                          child: V2ProductSearchPanel(
+                            onProductSelected: onProductSelected,
+                            onGenreSelected: onGenreSelected,
+                            onClose: onClose,
+                            frequentProducts: enableUserFeatures
+                                ? favoriteProductsState.products
+                                : const <Product>[],
+                            frequentProductsLoading:
+                                enableUserFeatures &&
+                                favoriteProductsState.isLoading,
+                            frequentProductsAuthenticated:
+                                !enableUserFeatures ||
+                                favoriteProductsState.isAuthenticated,
+                            onFrequentProductsLoginRequested: enableUserFeatures
+                                ? onLoginRequested
+                                : null,
+                          ),
+                        )
+                      : const SizedBox(
+                          key: ValueKey<String>('productSearchClosed'),
+                        ),
                 );
               },
-              child: isOpen
-                  ? SizedBox(
-                      key: const ValueKey<String>('productSearchOpen'),
-                      width: panelWidth,
-                      height: panelHeight,
-                      child: V2ProductSearchPanel(
-                        onProductSelected: onProductSelected,
-                        onGenreSelected: onGenreSelected,
-                        onClose: onClose,
-                        frequentProducts: enableUserFeatures
-                            ? favoriteProductsState.products
-                            : const <Product>[],
-                        frequentProductsLoading:
-                            enableUserFeatures &&
-                            favoriteProductsState.isLoading,
-                        frequentProductsAuthenticated:
-                            !enableUserFeatures ||
-                            favoriteProductsState.isAuthenticated,
-                        onFrequentProductsLoginRequested: enableUserFeatures
-                            ? onLoginRequested
-                            : null,
-                      ),
-                    )
-                  : const SizedBox(
-                      key: ValueKey<String>('productSearchClosed'),
-                    ),
-            );
-          },
-        ),
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1204,39 +1299,56 @@ class _LabeledMapAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = V2ColorTokens.of(context);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        V2MapActionButton(
-          key: actionKey,
-          icon: icon,
-          semanticLabel: label,
-          size: size,
-          isPrimary: isPrimary,
-          onPressed: onPressed,
-        ),
-        const SizedBox(height: V2Spacing.xxs),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surfaceElevated.withValues(alpha: 0.96),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: colors.border),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: V2Spacing.xs,
-              vertical: 2,
+    return Semantics(
+      button: true,
+      label: label,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: Material(
+          color: isPrimary ? colors.primaryStrong : colors.surfaceElevated,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(isPrimary ? 20 : 16),
+            side: BorderSide(
+              color: isPrimary ? colors.primaryStrong : colors.border,
             ),
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: isPrimary ? colors.primaryStrong : colors.textSecondary,
-                fontWeight: FontWeight.w600,
+          ),
+          elevation: 3,
+          shadowColor: const Color(0x55263b47),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: actionKey,
+            onTap: onPressed,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: isPrimary ? 66 : 58,
+                minHeight: isPrimary ? size : 52,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      icon,
+                      size: isPrimary ? 23 : 20,
+                      color: isPrimary ? Colors.white : colors.primaryStrong,
+                    ),
+                    Text(
+                      label,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: isPrimary ? Colors.white : colors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -1347,11 +1459,11 @@ class _SelectedMachineBubble extends ConsumerWidget {
             decoration: BoxDecoration(
               color: colors.surfaceElevated.withValues(alpha: 0.98),
               borderRadius: V2Radius.card,
-              border: Border.all(color: colors.primary.withValues(alpha: 0.50)),
+              border: Border.all(color: colors.border),
               boxShadow: V2Shadows.mapFloating,
             ),
             child: Padding(
-              padding: const EdgeInsets.all(V2Spacing.sm),
+              padding: const EdgeInsets.all(V2Spacing.md),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1359,6 +1471,14 @@ class _SelectedMachineBubble extends ConsumerWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3, right: 6),
+                        child: Icon(
+                          Icons.location_on_rounded,
+                          size: 22,
+                          color: colors.primaryStrong,
+                        ),
+                      ),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1428,12 +1548,12 @@ class _SelectedMachineBubble extends ConsumerWidget {
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: colors.textSecondary),
                         ),
-                      Text(
-                        '商品 ${selected.activeProducts.length}件',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colors.textSecondary,
+                      if (selected.activeProducts.isNotEmpty)
+                        Text(
+                          '商品 ${selected.activeProducts.length}件',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colors.textSecondary),
                         ),
-                      ),
                     ],
                   ),
                   if (selected.placeDescription?.trim().isNotEmpty ==
@@ -1460,8 +1580,8 @@ class _SelectedMachineBubble extends ConsumerWidget {
                     ),
                   ],
                   const SizedBox(height: V2Spacing.sm),
-                  Align(
-                    alignment: Alignment.centerRight,
+                  SizedBox(
+                    width: double.infinity,
                     child: FilledButton.icon(
                       key: const Key('selectedMachineDetailButton'),
                       onPressed: () => onDetailPressed(selected),

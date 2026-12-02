@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/router/app_route.dart';
+import '../../../app/theme/v2_color_tokens.dart';
 import '../../../app/theme/v2_radius.dart';
 import '../../../app/theme/v2_spacing.dart';
 import '../../favorite_products/application/favorite_products_controller.dart';
@@ -78,45 +79,69 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
                 _AuthenticatedMyPage(
                   state: state,
                   onEditDisplayName: _editDisplayName,
-                  onSignOut: _confirmSignOut,
-                  onDeleteAccount: _startAccountDeletion,
                   enableFavoriteProducts: widget.enableFavoriteProducts,
                 )
               else
                 _GuestMyPage(onLogin: _openAuthentication),
               const SizedBox(height: V2Spacing.md),
-              const ListTile(
-                key: Key('myPageRegistrationContributionNotice'),
-                leading: Icon(Icons.info_outline),
-                title: Text('現在自販機データ収集中。自販機の登録にご協力いただけますと助かります。'),
+              Card(
+                margin: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    ListTile(
+                      key: const Key('myPageDataLicensesLink'),
+                      leading: const Icon(Icons.article_outlined),
+                      title: const Text('データ・ライセンス'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () =>
+                          context.pushNamed(AppRoute.v2DataLicenses.name),
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    ListTile(
+                      key: const Key('myPagePrivacyPolicyLink'),
+                      leading: const Icon(Icons.privacy_tip_outlined),
+                      title: const Text('プライバシーポリシー'),
+                      trailing: const Icon(Icons.open_in_new),
+                      onTap: () async {
+                        var opened = false;
+                        try {
+                          opened = await ref.read(
+                            myPageOpenPrivacyPolicyProvider,
+                          )();
+                        } catch (_) {
+                          // A failed external launch must not expose platform errors.
+                        }
+                        if (!opened && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('リンクを開けませんでした。時間をおいて再度お試しください。'),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ],
+                ),
               ),
+              if (state.isAuthenticated) ...[
+                const SizedBox(height: V2Spacing.md),
+                _AccountActions(
+                  state: state,
+                  onSignOut: _confirmSignOut,
+                  onDeleteAccount: _startAccountDeletion,
+                ),
+              ],
+              const SizedBox(height: V2Spacing.md),
               ListTile(
-                key: const Key('myPageDataLicensesLink'),
-                leading: const Icon(Icons.info_outline),
-                title: const Text('データ・ライセンス'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.pushNamed(AppRoute.v2DataLicenses.name),
-              ),
-              ListTile(
-                key: const Key('myPagePrivacyPolicyLink'),
-                leading: const Icon(Icons.privacy_tip_outlined),
-                title: const Text('プライバシーポリシー'),
-                trailing: const Icon(Icons.open_in_new),
-                onTap: () async {
-                  var opened = false;
-                  try {
-                    opened = await ref.read(myPageOpenPrivacyPolicyProvider)();
-                  } catch (_) {
-                    // A failed external launch must not expose platform errors.
-                  }
-                  if (!opened && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('リンクを開けませんでした。時間をおいて再度お試しください。'),
-                      ),
-                    );
-                  }
-                },
+                key: const Key('myPageRegistrationContributionNotice'),
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: V2Spacing.xs,
+                ),
+                title: Text(
+                  '現在自販機データ収集中。自販機の登録にご協力いただけますと助かります。',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
             ],
           ),
@@ -514,41 +539,47 @@ class _GuestMyPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    final colors = V2ColorTokens.of(context);
+    return Card(
       key: const Key('v2MyPageGuestView'),
-      children: <Widget>[
-        const SizedBox(height: V2Spacing.lg),
-        CircleAvatar(
-          radius: 36,
-          backgroundColor: Theme.of(
-            context,
-          ).colorScheme.surfaceContainerHighest,
-          child: const Icon(Icons.person_outline_rounded, size: 40),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(V2Spacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: colors.primarySoft,
+                  foregroundColor: colors.primaryStrong,
+                  child: const Icon(Icons.person_outline_rounded, size: 26),
+                ),
+                const SizedBox(width: V2Spacing.md),
+                Expanded(
+                  child: Text(
+                    'ゲスト利用中',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: V2Spacing.md),
+            const Text(
+              '地図の閲覧や商品検索は、このまま利用できます。\n'
+              'ログインすると、よく飲む商品や投稿などのユーザー機能を利用できます。',
+            ),
+            const SizedBox(height: V2Spacing.md),
+            FilledButton.icon(
+              key: const Key('myPageLoginButton'),
+              onPressed: onLogin,
+              icon: const Icon(Icons.login_rounded),
+              label: const Text('ログイン / 新規登録'),
+            ),
+          ],
         ),
-        const SizedBox(height: V2Spacing.md),
-        Text(
-          'ゲスト利用中',
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: V2Spacing.sm),
-        const Text(
-          '地図の閲覧や商品検索は、このまま利用できます。\n'
-          'ログインすると、よく飲む商品や投稿などのユーザー機能を利用できます。',
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: V2Spacing.lg),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            key: const Key('myPageLoginButton'),
-            onPressed: onLogin,
-            icon: const Icon(Icons.login_rounded),
-            label: const Text('ログイン / 新規登録'),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -557,15 +588,11 @@ class _AuthenticatedMyPage extends StatelessWidget {
   const _AuthenticatedMyPage({
     required this.state,
     required this.onEditDisplayName,
-    required this.onSignOut,
-    required this.onDeleteAccount,
     required this.enableFavoriteProducts,
   });
 
   final V2MyPageState state;
   final VoidCallback onEditDisplayName;
-  final VoidCallback onSignOut;
-  final VoidCallback onDeleteAccount;
   final bool enableFavoriteProducts;
 
   @override
@@ -595,49 +622,6 @@ class _AuthenticatedMyPage extends StatelessWidget {
           ),
         const SizedBox(height: V2Spacing.md),
         const _BlockedContentSettingsCard(),
-        const SizedBox(height: V2Spacing.md),
-        OutlinedButton.icon(
-          key: const Key('myPageSignOutButton'),
-          onPressed:
-              state.isSigningOut ||
-                  state.isReauthenticating ||
-                  state.isDeletingAccount
-              ? null
-              : onSignOut,
-          icon: state.isSigningOut
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.logout_rounded),
-          label: Text(state.isSigningOut ? 'ログアウト中…' : 'ログアウト'),
-        ),
-        const SizedBox(height: V2Spacing.sm),
-        OutlinedButton.icon(
-          key: const Key('myPageDeleteAccountButton'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Theme.of(context).colorScheme.error,
-          ),
-          onPressed:
-              state.isSigningOut ||
-                  state.isReauthenticating ||
-                  state.isDeletingAccount
-              ? null
-              : onDeleteAccount,
-          icon: state.isReauthenticating || state.isDeletingAccount
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.delete_forever_outlined),
-          label: Text(
-            state.isDeletingAccount
-                ? '削除中…'
-                : state.isReauthenticating
-                ? '本人確認中…'
-                : 'アカウントを削除',
-          ),
-        ),
       ],
     );
   }
@@ -662,20 +646,109 @@ class _AuthenticatedMyPage extends StatelessWidget {
   }
 }
 
+class _AccountActions extends StatelessWidget {
+  const _AccountActions({
+    required this.state,
+    required this.onSignOut,
+    required this.onDeleteAccount,
+  });
+  final V2MyPageState state;
+  final VoidCallback onSignOut;
+  final VoidCallback onDeleteAccount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            key: const Key('myPageSignOutButton'),
+            onTap:
+                state.isSigningOut ||
+                    state.isReauthenticating ||
+                    state.isDeletingAccount
+                ? null
+                : onSignOut,
+            leading: state.isSigningOut
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.logout_rounded),
+            title: Text(state.isSigningOut ? 'ログアウト中…' : 'ログアウト'),
+          ),
+          const Divider(height: 1, indent: 56),
+          ListTile(
+            key: const Key('myPageDeleteAccountButton'),
+            textColor: Theme.of(context).colorScheme.error,
+            iconColor: Theme.of(context).colorScheme.error,
+            onTap:
+                state.isSigningOut ||
+                    state.isReauthenticating ||
+                    state.isDeletingAccount
+                ? null
+                : onDeleteAccount,
+            leading: state.isReauthenticating || state.isDeletingAccount
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.delete_forever_outlined),
+            title: Text(
+              state.isDeletingAccount
+                  ? '削除中…'
+                  : state.isReauthenticating
+                  ? '本人確認中…'
+                  : 'アカウントを削除',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _BlockedContentSettingsCard extends ConsumerWidget {
   const _BlockedContentSettingsCard();
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final entries = ref.watch(blockedContentProvider).blocks;
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(V2Spacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('非表示設定', style: Theme.of(context).textTheme.titleMedium),
+            Row(
+              children: [
+                Icon(
+                  Icons.visibility_off_outlined,
+                  size: 22,
+                  color: V2ColorTokens.of(context).primaryStrong,
+                ),
+                const SizedBox(width: V2Spacing.sm),
+                Expanded(
+                  child: Text(
+                    '非表示設定',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: V2Spacing.xs),
-            if (entries.isEmpty) const Text('非表示にしたコンテンツはありません。'),
+            if (entries.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: V2Spacing.xs),
+                child: Text(
+                  '非表示にしたコンテンツはありません。',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: V2ColorTokens.of(context).textSecondary,
+                  ),
+                ),
+              ),
             for (final entry in entries)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -729,22 +802,25 @@ class _ProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = V2ColorTokens.of(context);
+    final theme = Theme.of(context).textTheme;
     return Card(
-      shape: const RoundedRectangleBorder(borderRadius: V2Radius.card),
+      margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(V2Spacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
+          children: [
             Row(
-              children: <Widget>[
+              children: [
                 CircleAvatar(
-                  radius: 28,
+                  radius: 26,
+                  backgroundColor: colors.primarySoft,
+                  foregroundColor: colors.primaryStrong,
                   child: Text(
                     _initial(displayName),
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
+                    style: theme.titleLarge?.copyWith(
+                      color: colors.primaryStrong,
                     ),
                   ),
                 ),
@@ -752,50 +828,50 @@ class _ProfileCard extends StatelessWidget {
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
+                    children: [
                       Text(
                         displayName,
                         key: const Key('myPageDisplayName'),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+                        style: theme.titleLarge,
                       ),
-                      const SizedBox(height: V2Spacing.xxs),
-                      const Text('ログイン中'),
+                      Text('ログイン中', style: theme.bodySmall),
                     ],
                   ),
                 ),
+                IconButton(
+                  key: const Key('myPageEditDisplayNameButton'),
+                  tooltip: '表示名を変更',
+                  color: colors.primaryStrong,
+                  onPressed: isSaving ? null : onEditDisplayName,
+                  icon: isSaving
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.edit_outlined),
+                ),
               ],
             ),
-            if (isLoading) ...<Widget>[
-              const SizedBox(height: V2Spacing.md),
+            if (isLoading) ...[
+              const SizedBox(height: V2Spacing.sm),
               const LinearProgressIndicator(),
             ],
-            const SizedBox(height: V2Spacing.md),
-            _AccountLine(
-              icon: Icons.mail_outline_rounded,
-              label: email?.trim().isNotEmpty == true
-                  ? email!.trim()
-                  : 'メールアドレス未設定',
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: V2Spacing.sm),
+              child: Divider(height: 1),
             ),
-            const SizedBox(height: V2Spacing.sm),
-            _AccountLine(icon: Icons.verified_user_outlined, label: providers),
-            const SizedBox(height: V2Spacing.md),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                key: const Key('myPageEditDisplayNameButton'),
-                onPressed: isSaving ? null : onEditDisplayName,
-                icon: isSaving
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.edit_outlined),
-                label: Text(isSaving ? '保存中…' : '表示名を変更'),
+            if (email?.trim().isNotEmpty ?? false) ...[
+              _AccountLine(
+                icon: Icons.mail_outline_rounded,
+                label: email!.trim(),
               ),
+              const SizedBox(height: V2Spacing.xs),
+            ],
+            _AccountLine(
+              icon: Icons.verified_user_outlined,
+              label: 'ログイン方法　$providers',
             ),
           ],
         ),
@@ -822,7 +898,7 @@ class _AccountLine extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: <Widget>[
-        Icon(icon, size: 20),
+        Icon(icon, size: 18, color: V2ColorTokens.of(context).textSecondary),
         const SizedBox(width: V2Spacing.sm),
         Expanded(
           child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -889,9 +965,14 @@ class _FailureCard extends StatelessWidget {
       color: Theme.of(context).colorScheme.errorContainer,
       borderRadius: V2Radius.control,
       child: Padding(
-        padding: const EdgeInsets.all(V2Spacing.sm),
+        padding: const EdgeInsets.fromLTRB(
+          V2Spacing.md,
+          V2Spacing.sm,
+          V2Spacing.xs,
+          V2Spacing.sm,
+        ),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
             Icon(
               Icons.error_outline_rounded,
@@ -899,11 +980,23 @@ class _FailureCard extends StatelessWidget {
             ),
             const SizedBox(width: V2Spacing.sm),
             Expanded(
-              child: Text(
-                failure.userMessage,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onErrorContainer,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    failure.userTitle,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onErrorContainer,
+                    ),
+                  ),
+                  const SizedBox(height: V2Spacing.xxs),
+                  Text(
+                    failure.userMessage,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onErrorContainer,
+                    ),
+                  ),
+                ],
               ),
             ),
             IconButton(

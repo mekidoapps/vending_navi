@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/widgets/beverage_art.dart';
 import '../../../app/theme/v2_radius.dart';
+import '../../../app/theme/v2_color_tokens.dart';
 import '../../../app/theme/v2_spacing.dart';
 import '../../product_master/domain/entities/product.dart';
 import '../application/favorite_products_controller.dart';
@@ -14,9 +16,15 @@ class V2FavoriteProductsCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(favoriteProductsControllerProvider);
 
+    final colors = V2ColorTokens.of(context);
     return Card(
       key: const Key('favoriteProductsCard'),
-      shape: const RoundedRectangleBorder(borderRadius: V2Radius.card),
+      elevation: 0,
+      color: colors.surfaceElevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: V2Radius.card,
+        side: BorderSide(color: colors.border),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(V2Spacing.md),
         child: Column(
@@ -24,7 +32,10 @@ class V2FavoriteProductsCard extends ConsumerWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                const Icon(Icons.local_drink_outlined),
+                Icon(
+                  Icons.favorite_border_rounded,
+                  color: colors.primaryStrong,
+                ),
                 const SizedBox(width: V2Spacing.sm),
                 Expanded(
                   child: Text(
@@ -34,7 +45,7 @@ class V2FavoriteProductsCard extends ConsumerWidget {
                     ),
                   ),
                 ),
-                TextButton.icon(
+                FilledButton.tonalIcon(
                   key: const Key('favoriteProductsAddButton'),
                   onPressed: state.isLoading || state.isMutating
                       ? null
@@ -76,12 +87,15 @@ class V2FavoriteProductsCard extends ConsumerWidget {
                 ),
               )
             else ...<Widget>[
-              for (final product in state.products)
+              for (final product in state.products) ...[
+                if (product != state.products.first)
+                  Divider(height: 1, color: colors.border),
                 _FavoriteProductTile(
                   product: product,
                   isMutating: state.isMutating,
                   onRemove: () => _removeProduct(context, ref, product),
                 ),
+              ],
             ],
           ],
         ),
@@ -176,8 +190,13 @@ class _FavoriteProductTile extends StatelessWidget {
     return ListTile(
       key: Key('favoriteProductMyPage_${product.id.value}'),
       contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.favorite_rounded),
-      title: Text(product.name),
+      leading: BeverageArt(genreId: product.genres.firstOrNull?.id, size: 46),
+      title: Text(
+        product.name,
+        style: Theme.of(
+          context,
+        ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+      ),
       subtitle: product.genres.isEmpty
           ? null
           : Text(product.genres.take(2).map((genre) => genre.label).join('・')),

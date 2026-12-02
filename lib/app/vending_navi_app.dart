@@ -5,6 +5,7 @@ import '../theme/app_theme.dart';
 import 'bootstrap/bootstrap_result.dart';
 import 'router/app_router.dart';
 import 'router/entry_mode.dart';
+import 'theme/v2_theme.dart';
 
 class VendingNaviApp extends StatefulWidget {
   const VendingNaviApp({
@@ -83,7 +84,9 @@ class _VendingNaviAppState extends State<VendingNaviApp> {
     return MaterialApp.router(
       title: '自販機ナビ',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
+      theme: widget.entryMode == AppEntryMode.v2
+          ? V2Theme.light()
+          : AppTheme.light(),
       routerConfig: router,
     );
   }

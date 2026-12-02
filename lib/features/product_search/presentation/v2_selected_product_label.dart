@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/widgets/beverage_art.dart';
 import '../../../app/theme/v2_color_tokens.dart';
 import '../../../app/theme/v2_radius.dart';
 import '../../../app/theme/v2_shadows.dart';
@@ -42,16 +43,12 @@ class V2SelectedProductLabel extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Icon(
-                  Icons.search_rounded,
-                  size: 18,
-                  color: colors.primaryStrong,
-                ),
+                BeverageArt(genreId: product.genres.firstOrNull?.id, size: 30),
                 const SizedBox(width: V2Spacing.xs),
                 Flexible(
                   child: Text(
                     product.name,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: colors.textPrimary,

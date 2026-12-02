@@ -54,42 +54,113 @@ class _V2OsmMachineDetailScreenState
           if (point == null) {
             return const Center(child: Text('位置情報がありません'));
           }
+          final theme = Theme.of(context);
+          final scheme = theme.colorScheme;
+          final hasFacts =
+              point.manufacturer != null ||
+              point.indoor != null ||
+              point.electronicMoney != null ||
+              point.surveyDate != null;
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             children: [
-              Text(
-                point.brand ?? '飲料自販機',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              if (point.operator != null) Text('運営者　${point.operator}'),
-              const SizedBox(height: 16),
-              Card(
-                child: const ListTile(
-                  leading: Icon(Icons.location_on_outlined),
-                  title: Text('商品は未確認'),
-                  subtitle: Text('設置場所が登録されています。販売商品・在庫は現地でご確認ください。'),
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: const Color(0xffeef7f0),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0xffcce2d2)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(
+                          Icons.layers_outlined,
+                          size: 18,
+                          color: Color(0xff397154),
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'OpenStreetMap',
+                          style: TextStyle(
+                            color: Color(0xff397154),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      point.brand ?? '飲料自販機',
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (point.operator != null) Text('運営者　${point.operator}'),
+                  ],
                 ),
               ),
               const SizedBox(height: 12),
-              if (point.manufacturer case final manufacturer?)
-                ListTile(
-                  leading: const Icon(Icons.precision_manufacturing_outlined),
-                  title: Text('筐体メーカー　$manufacturer'),
+              Card(
+                color: const Color(0xfffff6e7),
+                margin: EdgeInsets.zero,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(color: Color(0xffead9b5)),
                 ),
-              if (point.indoor case final indoor?)
-                ListTile(
-                  leading: const Icon(Icons.place_outlined),
-                  title: Text(indoor ? '屋内' : '屋外'),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 4),
+                  child: ListTile(
+                    leading: Icon(
+                      Icons.inventory_2_outlined,
+                      color: Color(0xff895e29),
+                    ),
+                    title: Text(
+                      '商品は未確認',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text('設置場所が登録されています。販売商品・在庫は現地でご確認ください。'),
+                  ),
                 ),
-              if (point.electronicMoney case final supported?)
-                ListTile(
-                  leading: const Icon(Icons.payment),
-                  title: Text(supported ? '電子マネー対応の記録あり' : '電子マネー非対応の記録あり'),
-                ),
-              if (point.surveyDate case final date?)
-                ListTile(
-                  leading: const Icon(Icons.event_outlined),
-                  title: Text('OSMの現地確認日　$date'),
+              ),
+              const SizedBox(height: 16),
+              if (hasFacts)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: scheme.surface,
+                    border: Border.all(color: scheme.outlineVariant),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '設置情報',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (point.manufacturer case final manufacturer?)
+                        _OsmFact(
+                          Icons.precision_manufacturing_outlined,
+                          '筐体メーカー　$manufacturer',
+                        ),
+                      if (point.indoor case final indoor?)
+                        _OsmFact(Icons.place_outlined, indoor ? '屋内' : '屋外'),
+                      if (point.electronicMoney case final supported?)
+                        _OsmFact(
+                          Icons.payment,
+                          supported ? '電子マネー対応の記録あり' : '電子マネー非対応の記録あり',
+                        ),
+                      if (point.surveyDate case final date?)
+                        _OsmFact(Icons.event_outlined, 'OSMの現地確認日　$date'),
+                    ],
+                  ),
                 ),
               FilledButton.icon(
                 onPressed: () => openMachineDirections(
@@ -109,4 +180,22 @@ class _V2OsmMachineDetailScreenState
       ),
     );
   }
+}
+
+class _OsmFact extends StatelessWidget {
+  const _OsmFact(this.icon, this.label);
+  final IconData icon;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 19, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(width: 10),
+        Expanded(child: Text(label)),
+      ],
+    ),
+  );
 }

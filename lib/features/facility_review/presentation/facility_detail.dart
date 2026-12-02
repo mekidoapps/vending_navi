@@ -108,46 +108,83 @@ class FacilityDetail extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
-          Text(placeName(data), style: theme.textTheme.headlineSmall),
-          const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        data['A'] == true
-                            ? Icons.local_drink_outlined
-                            : Icons.apartment_outlined,
-                        color: theme.colorScheme.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          placeLabel(data),
-                          style: theme.textTheme.titleMedium,
+          Container(
+            padding: const EdgeInsets.all(17),
+            decoration: BoxDecoration(
+              color: const Color(0xffedf5f8),
+              border: Border.all(color: const Color(0xffd4e4ed)),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      data['A'] == true
+                          ? Icons.local_drink_outlined
+                          : Icons.apartment_outlined,
+                      size: 19,
+                      color: theme.colorScheme.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        placeLabel(data),
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  placeName(data),
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    data['A'] == true
-                        ? (data['coordinateKind'] == 'machine'
-                              ? '原典に自販機の設置位置があります。'
-                              : '原典で個々の自販機を特定できます。')
-                        : data['operatorRole'] != null
-                        ? '原典は設置事業者の契約資料です。個々の自販機の位置と稼働状況は未確認です。'
-                        : '原典にこの施設への設置記載があります。個々の自販機の位置は未特定です。',
+                ),
+                const SizedBox(height: 7),
+                Text(
+                  data['A'] == true
+                      ? (data['coordinateKind'] == 'machine'
+                            ? '原典に自販機の設置位置があります。'
+                            : '原典で個々の自販機を特定できます。')
+                      : data['operatorRole'] != null
+                      ? '原典は設置事業者の契約資料です。個々の自販機の位置と稼働状況は未確認です。'
+                      : '原典にこの施設への設置記載があります。個々の自販機の位置は未特定です。',
+                ),
+              ],
+            ),
+          ),
+          if (data['D'] != true)
+            Container(
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: const Color(0xfffff6e7),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xffead9b5)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(
+                    Icons.inventory_2_outlined,
+                    color: Color(0xff895e29),
+                    size: 20,
                   ),
-                  if (data['D'] != true) const Text('販売商品は未確認です。'),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '販売商品は未確認です。',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
                 ],
               ),
             ),
-          ),
           if (data['photoAsset'] case final String asset) ...[
             const SizedBox(height: 8),
             ClipRRect(
@@ -172,14 +209,48 @@ class FacilityDetail extends StatelessWidget {
             ),
             if (data['D'] == true) const Text('商品は撮影時の記録です。現在の在庫は未確認です。'),
           ],
-          for (final item in values.entries)
-            if (item.value != null)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(item.key),
-                subtitle: Text(item.value!),
+          if (values.values.any((v) => v != null))
+            Container(
+              margin: const EdgeInsets.only(top: 16, bottom: 12),
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface,
+                border: Border.all(color: theme.colorScheme.outlineVariant),
+                borderRadius: BorderRadius.circular(16),
               ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '設置情報',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  for (final item in values.entries)
+                    if (item.value != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              flex: 2,
+                              child: Text(
+                                item.key,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(flex: 4, child: Text(item.value!)),
+                          ],
+                        ),
+                      ),
+                ],
+              ),
+            ),
           if (displayText(data['facilityOfficialUrl']) case final url?)
             Align(
               alignment: Alignment.centerLeft,
@@ -216,43 +287,51 @@ class FacilityDetail extends StatelessWidget {
             ],
           ),
           if (enrichmentSources is List)
-            for (final entry in enrichmentSources.whereType<Map>()) ...[
-              const Divider(),
-              Text('施設情報の出典', style: theme.textTheme.titleMedium),
-              if (entry['fields'] is List)
-                Text(
-                  (entry['fields'] as List)
-                      .map(
-                        (f) => const {
-                          'facility': '施設名',
-                          'address': '住所',
-                          'city': '市区町村',
-                          'prefecture': '都道府県',
-                          'facilityOfficialUrl': '施設公式サイト',
-                          'facilityAddress': '施設の所在地',
-                          'facilityCoordinates': '施設の代表座標',
-                        }[f],
-                      )
-                      .whereType<String>()
-                      .join('・'),
-                ),
-              if (displayText(entry['title']) case final title?) Text(title),
-              if (entry['title'] != entry['attribution'])
-                if (displayText(entry['attribution']) case final credit?)
-                  Text(credit),
-              if (displayText(entry['license']) case final term?) Text(term),
-              if (displayText(entry['change']) case final change?) Text(change),
-              if (displayText(entry['conditions']) case final text?) Text(text),
-              Wrap(
-                spacing: 12,
+            for (final entry in enrichmentSources.whereType<Map>())
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (displayText(entry['sourceUrl']) case final url?)
-                    _ReferenceButton(url: url, label: '施設資料を開く'),
-                  if (displayText(entry['licenseUrl']) case final url?)
-                    _ReferenceButton(url: url, label: '施設資料の利用条件'),
+                  const Divider(),
+                  Text('施設情報の出典', style: theme.textTheme.titleMedium),
+                  if (entry['fields'] is List)
+                    Text(
+                      (entry['fields'] as List)
+                          .map(
+                            (f) => const {
+                              'facility': '施設名',
+                              'address': '住所',
+                              'city': '市区町村',
+                              'prefecture': '都道府県',
+                              'facilityOfficialUrl': '施設公式サイト',
+                              'facilityAddress': '施設の所在地',
+                              'facilityCoordinates': '施設の代表座標',
+                            }[f],
+                          )
+                          .whereType<String>()
+                          .join('・'),
+                    ),
+                  if (displayText(entry['title']) case final title?)
+                    Text(title),
+                  if (entry['title'] != entry['attribution'])
+                    if (displayText(entry['attribution']) case final credit?)
+                      Text(credit),
+                  if (displayText(entry['license']) case final term?)
+                    Text(term),
+                  if (displayText(entry['change']) case final change?)
+                    Text(change),
+                  if (displayText(entry['conditions']) case final text?)
+                    Text(text),
+                  Wrap(
+                    spacing: 12,
+                    children: [
+                      if (displayText(entry['sourceUrl']) case final url?)
+                        _ReferenceButton(url: url, label: '施設資料を開く'),
+                      if (displayText(entry['licenseUrl']) case final url?)
+                        _ReferenceButton(url: url, label: '施設資料の利用条件'),
+                    ],
+                  ),
                 ],
               ),
-            ],
         ],
       ),
     );
