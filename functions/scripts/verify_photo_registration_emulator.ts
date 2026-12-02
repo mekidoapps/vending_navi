@@ -6,6 +6,10 @@ import {
   getFirestore,
 } from "firebase-admin/firestore";
 import {getStorage} from "firebase-admin/storage";
+import {
+  acceptEmulatorContributionTerms,
+  readVerifiedPrivatePhoto,
+} from "./emulator_contribution_fixture";
 
 import {
   buildRequestDeduplicationId,
@@ -18,8 +22,10 @@ import {
   buildRecognitionSessionId,
 } from "../src/photo_recognition/recognition_operation_store";
 
-const PROJECT_ID = "vendingnavi";
-const STORAGE_BUCKET = "vendingnavi.firebasestorage.app";
+const PROJECT_ID = process.env.GCLOUD_PROJECT ?? "vendingnavi";
+const STORAGE_BUCKET = PROJECT_ID.startsWith("demo-")
+  ? `${PROJECT_ID}.appspot.com`
+  : "vendingnavi.firebasestorage.app";
 
 const AUTH_EMULATOR = "127.0.0.1:9099";
 const FIRESTORE_EMULATOR = "127.0.0.1:8080";
@@ -349,6 +355,7 @@ async function main(): Promise<void> {
   );
 
   try {
+    await acceptEmulatorContributionTerms(FUNCTIONS_BASE, auth.idToken);
     console.log("=== P7-14 PHOTO REGISTRATION E2E ===");
     console.log(`uid=${auth.uid}`);
     console.log(`requestId=${requestId}`);
@@ -482,10 +489,12 @@ async function main(): Promise<void> {
       "Formal photo Firestore document must exist.",
     );
 
-    const photoData = photoSnapshot.data() ?? {};
+    const photoData = await readVerifiedPrivatePhoto(
+      firestore, machineId, photoId, photoSnapshot.data() ?? {},
+      PROJECT_ID, FIRESTORE_EMULATOR, auth.idToken,
+    );
 
     assert(photoData.storagePath === formalPhotoPath);
-    assert(photoData.status === "active");
     assert(photoData.uploadedBy === auth.uid);
     assert(photoData.recognitionStatus === "completed");
     assert(photoData.recognitionProvider === PROVIDER_KEY);
@@ -734,6 +743,10 @@ async function main(): Promise<void> {
     console.log("sessionFinalized=true");
     console.log("idempotentReplay=true");
   } finally {
+    await firestore.collection("vending_machine_private").doc(machineId)
+      .collection("photos").doc(photoId).delete().catch(() => undefined);
+    await firestore.collection("users").doc(auth.uid).collection("ugc_consent")
+      .doc("current").delete().catch(() => undefined);
     await cleanupMachine(
       firestore,
       machineId,

@@ -3,6 +3,7 @@ import {randomUUID} from "node:crypto";
 import {getApps, initializeApp} from "firebase-admin/app";
 import {getFirestore} from "firebase-admin/firestore";
 
+import {acceptEmulatorContributionTerms} from "./emulator_contribution_fixture";
 import {buildRequestDeduplicationId} from "../src/create_vending_machine_core";
 
 interface AuthSignUpResponse {
@@ -39,6 +40,10 @@ async function main(): Promise<void> {
   const requestIds: string[] = [];
 
   try {
+    await acceptEmulatorContributionTerms(
+      `http://${functionsHost}/${projectId}/us-central1`, auth.idToken,
+    );
+
     const beforeCount = (
       await firestore.collection("vending_machines").get()
     ).size;
@@ -398,7 +403,9 @@ async function cleanup(
   machineIds: readonly string[],
   requestIds: readonly string[],
 ): Promise<void> {
-  await firestore.collection("users").doc(uid).delete().catch(() => undefined);
+  const user = firestore.collection("users").doc(uid);
+  await user.collection("ugc_consent").doc("current").delete().catch(() => undefined);
+  await user.delete().catch(() => undefined);
 
   for (const requestId of requestIds) {
     const dedupeId = buildRequestDeduplicationId(uid, requestId);
