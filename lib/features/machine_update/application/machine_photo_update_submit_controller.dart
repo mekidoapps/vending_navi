@@ -1,16 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_failure.dart';
+import '../../vending_machine/domain/value_objects/vending_machine_id.dart';
 import '../domain/models/machine_product_update_draft.dart';
 import '../domain/models/machine_product_update_operation.dart';
 import 'machine_photo_update_submit_state.dart';
 import 'providers/machine_photo_update_submit_providers.dart';
 import 'providers/machine_product_update_providers.dart';
 
-final machinePhotoUpdateSubmitControllerProvider =
-    NotifierProvider<
+final machinePhotoUpdateSubmitControllerProvider = NotifierProvider.autoDispose
+    .family<
       MachinePhotoUpdateSubmitController,
-      MachinePhotoUpdateSubmitState
+      MachinePhotoUpdateSubmitState,
+      VendingMachineId
     >(
       MachinePhotoUpdateSubmitController.new,
       name: 'machinePhotoUpdateSubmitControllerProvider',
@@ -18,6 +20,9 @@ final machinePhotoUpdateSubmitControllerProvider =
 
 final class MachinePhotoUpdateSubmitController
     extends Notifier<MachinePhotoUpdateSubmitState> {
+  MachinePhotoUpdateSubmitController(this.machineId);
+  final VendingMachineId machineId;
+
   @override
   MachinePhotoUpdateSubmitState build() {
     return MachinePhotoUpdateSubmitState.initial();
@@ -32,10 +37,20 @@ final class MachinePhotoUpdateSubmitController
   }
 
   Future<bool> submit(MachineProductUpdateDraft draft) async {
-    if (state.isSubmitting) {
+    if (draft.machineId != machineId || state.isSubmitting) {
       return false;
     }
 
+    // Once confirmed, finish both idempotent writes for this machine even if the screen closes.
+    final pending = ref.keepAlive();
+    try {
+      return await _submit(draft);
+    } finally {
+      pending.close();
+    }
+  }
+
+  Future<bool> _submit(MachineProductUpdateDraft draft) async {
     final uploadId = draft.temporaryPhotoUploadId?.trim();
 
     if (uploadId == null || uploadId.isEmpty) {
@@ -66,6 +81,7 @@ final class MachinePhotoUpdateSubmitController
           .read(machineProductUpdateRepositoryProvider)
           .updateProducts(requestId: requestId, draft: draft);
 
+      if (!ref.mounted) return false;
       final failure = result.failureOrNull;
 
       if (failure != null) {
@@ -113,6 +129,7 @@ final class MachinePhotoUpdateSubmitController
             temporaryPhotoUploadId: uploadId,
           );
 
+      if (!ref.mounted) return false;
       final failure = result.failureOrNull;
 
       if (failure != null) {

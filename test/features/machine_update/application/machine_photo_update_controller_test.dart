@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,7 +20,10 @@ import '../../../../lib/features/product_master/domain/entities/product.dart';
 import '../../../../lib/features/product_master/domain/repositories/product_repository.dart';
 import '../../../../lib/features/product_master/domain/value_objects/master_id.dart';
 
+import '../../../../lib/features/vending_machine/domain/value_objects/vending_machine_id.dart';
+
 void main() {
+  final machineId = VendingMachineId.parse('photo-test-machine');
   final activeProduct = Product(
     id: ProductId.tryParse('asahi_calpis')!,
     name: 'カルピス',
@@ -36,6 +40,66 @@ void main() {
     updatedAt: DateTime.utc(2026, 1, 1),
   );
 
+  test(
+    'late recognition for a dismissed machine cannot populate another draft',
+    () async {
+      final otherId = VendingMachineId.parse('other-machine');
+      final delayed = _DelayedRecognition();
+      final container = ProviderContainer(
+        overrides: [
+          registrationPhotoCaptureSourceProvider.overrideWithValue(
+            _CaptureSource(Uint8List.fromList([1])),
+          ),
+          registrationPhotoNormalizerProvider.overrideWithValue(
+            _PhotoNormalizer(),
+          ),
+          temporaryRegistrationPhotoUploaderProvider.overrideWithValue(
+            _PhotoUploader(),
+          ),
+          photoRecognitionRepositoryProvider.overrideWithValue(delayed),
+          productRepositoryProvider.overrideWithValue(
+            _ProductRepository([activeProduct]),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final first = container.listen(
+        machinePhotoUpdateControllerProvider(machineId),
+        (_, _) {},
+      );
+      final operation = container
+          .read(machinePhotoUpdateControllerProvider(machineId).notifier)
+          .captureAndRecognize();
+      await delayed.started.future;
+      first.close();
+      final other = container.listen(
+        machinePhotoUpdateControllerProvider(otherId),
+        (_, _) {},
+      );
+      addTearDown(other.close);
+      await container.pump();
+      expect(
+        container.exists(machinePhotoUpdateControllerProvider(machineId)),
+        isFalse,
+      );
+      delayed.result.complete(
+        AppResult.success(
+          PhotoRecognitionResult(
+            manufacturerCandidateIds: [],
+            productCandidateIds: [activeProduct.id],
+            unresolvedLabels: [],
+            status: PhotoRecognitionStatus.completed,
+          ),
+        ),
+      );
+      expect(await operation, isFalse);
+      final state = other.read();
+      expect(state.stage, MachinePhotoUpdateStage.idle);
+      expect(state.uploadId, isNull);
+      expect(state.selectedProductIds, isEmpty);
+    },
+  );
+
   test('camera cancellation returns to idle', () async {
     final container = ProviderContainer(
       overrides: [
@@ -47,12 +111,12 @@ void main() {
     addTearDown(container.dispose);
 
     final result = await container
-        .read(machinePhotoUpdateControllerProvider.notifier)
+        .read(machinePhotoUpdateControllerProvider(machineId).notifier)
         .captureAndRecognize();
 
     expect(result, isFalse);
     expect(
-      container.read(machinePhotoUpdateControllerProvider).stage,
+      container.read(machinePhotoUpdateControllerProvider(machineId)).stage,
       MachinePhotoUpdateStage.idle,
     );
   });
@@ -96,10 +160,12 @@ void main() {
       addTearDown(container.dispose);
 
       final success = await container
-          .read(machinePhotoUpdateControllerProvider.notifier)
+          .read(machinePhotoUpdateControllerProvider(machineId).notifier)
           .captureAndRecognize();
 
-      final state = container.read(machinePhotoUpdateControllerProvider);
+      final state = container.read(
+        machinePhotoUpdateControllerProvider(machineId),
+      );
 
       expect(success, isTrue);
       expect(state.stage, MachinePhotoUpdateStage.ready);
@@ -155,11 +221,13 @@ void main() {
     addTearDown(container.dispose);
 
     final controller = container.read(
-      machinePhotoUpdateControllerProvider.notifier,
+      machinePhotoUpdateControllerProvider(machineId).notifier,
     );
 
     final first = await controller.captureAndRecognize();
-    final failedState = container.read(machinePhotoUpdateControllerProvider);
+    final failedState = container.read(
+      machinePhotoUpdateControllerProvider(machineId),
+    );
 
     expect(first, isFalse);
     expect(failedState.stage, MachinePhotoUpdateStage.failed);
@@ -168,7 +236,9 @@ void main() {
     expect(failedState.canRetryRecognition, isTrue);
 
     final retry = await controller.reanalyze();
-    final readyState = container.read(machinePhotoUpdateControllerProvider);
+    final readyState = container.read(
+      machinePhotoUpdateControllerProvider(machineId),
+    );
 
     expect(retry, isTrue);
     expect(readyState.stage, MachinePhotoUpdateStage.ready);
@@ -208,7 +278,7 @@ void main() {
     addTearDown(container.dispose);
 
     final controller = container.read(
-      machinePhotoUpdateControllerProvider.notifier,
+      machinePhotoUpdateControllerProvider(machineId).notifier,
     );
 
     await controller.captureAndRecognize();
@@ -219,7 +289,9 @@ void main() {
     });
 
     expect(
-      container.read(machinePhotoUpdateControllerProvider).selectedProductIds,
+      container
+          .read(machinePhotoUpdateControllerProvider(machineId))
+          .selectedProductIds,
       <String>{'asahi_wonda_black'},
     );
   });
@@ -256,14 +328,14 @@ void main() {
     addTearDown(container.dispose);
 
     final controller = container.read(
-      machinePhotoUpdateControllerProvider.notifier,
+      machinePhotoUpdateControllerProvider(machineId).notifier,
     );
 
     await controller.captureAndRecognize();
     controller.reset();
 
     expect(
-      container.read(machinePhotoUpdateControllerProvider),
+      container.read(machinePhotoUpdateControllerProvider(machineId)),
       isA<MachinePhotoUpdateState>()
           .having((state) => state.stage, 'stage', MachinePhotoUpdateStage.idle)
           .having((state) => state.uploadId, 'uploadId', isNull),
@@ -353,5 +425,18 @@ final class _ProductRepository implements ProductRepository {
         : products;
 
     return AppResult<List<Product>>.success(values);
+  }
+}
+
+class _DelayedRecognition implements PhotoRecognitionRepository {
+  final started = Completer<void>();
+  final result = Completer<AppResult<PhotoRecognitionResult>>();
+  @override
+  Future<AppResult<PhotoRecognitionResult>> recognize({
+    required String recognitionRequestId,
+    required String uploadId,
+  }) {
+    started.complete();
+    return result.future;
   }
 }

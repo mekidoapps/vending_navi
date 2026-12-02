@@ -29,7 +29,9 @@ class V2MachinePhotoUpdateReviewScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final photoState = ref.watch(machinePhotoUpdateControllerProvider);
+    final photoState = ref.watch(
+      machinePhotoUpdateControllerProvider(machineId),
+    );
 
     if (photoState.stage != MachinePhotoUpdateStage.ready ||
         photoState.uploadId == null) {
@@ -45,7 +47,9 @@ class V2MachinePhotoUpdateReviewScreen extends ConsumerWidget {
 
     final detail = ref.watch(vendingMachineDetailProvider(machineId));
 
-    final submitState = ref.watch(machinePhotoUpdateSubmitControllerProvider);
+    final submitState = ref.watch(
+      machinePhotoUpdateSubmitControllerProvider(machineId),
+    );
 
     return Theme(
       data: V2Theme.light(),
@@ -96,7 +100,7 @@ class V2MachinePhotoUpdateReviewScreen extends ConsumerWidget {
       return;
     }
 
-    if (!await UgcTermsGate.ensure(context, ref)) return;
+    if (!await UgcTermsGate.ensure(context, ref) || !context.mounted) return;
 
     final plan = MachinePhotoProductUpdatePlanner.build(
       currentProducts: detail.products,
@@ -111,7 +115,7 @@ class V2MachinePhotoUpdateReviewScreen extends ConsumerWidget {
     );
 
     final completed = await ref
-        .read(machinePhotoUpdateSubmitControllerProvider.notifier)
+        .read(machinePhotoUpdateSubmitControllerProvider(machineId).notifier)
         .submit(draft);
 
     if (!context.mounted || !completed) {
@@ -120,9 +124,11 @@ class V2MachinePhotoUpdateReviewScreen extends ConsumerWidget {
 
     ref.invalidate(vendingMachineDetailProvider(machineId));
 
-    ref.read(machinePhotoUpdateControllerProvider.notifier).reset();
+    ref.read(machinePhotoUpdateControllerProvider(machineId).notifier).reset();
 
-    ref.read(machinePhotoUpdateSubmitControllerProvider.notifier).reset();
+    ref
+        .read(machinePhotoUpdateSubmitControllerProvider(machineId).notifier)
+        .reset();
 
     onCompleted();
   }
