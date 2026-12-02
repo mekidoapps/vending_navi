@@ -1,5 +1,5 @@
-// Generated from site/art/*.svg by tools/compile_beverage_art.py.
-// Run dart format on the result. Edit the SVG originals to change the illustration.
+// Generated from tool/beverage_art/svg/ by tool/beverage_art/generate.py.
+// Edit the SVG originals to change the illustration.
 part of 'beverage_art.dart';
 
 Color _background(ProductGenre? genre) => switch (genre) {
