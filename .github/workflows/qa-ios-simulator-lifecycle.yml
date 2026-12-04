@@ -1,0 +1,81 @@
+name: QA iOS simulator lifecycle without credentials
+'on':
+  push:
+    branches: ['qa/ios-simulator-lifecycle-20261204']
+    paths: ['.github/workflows/qa-ios-simulator-lifecycle.yml']
+permissions: {}
+concurrency:
+  group: qa-ios-simulator-lifecycle-20261204
+  cancel-in-progress: false
+jobs:
+  lifecycle:
+    if: github.event.repository.private == false && github.run_attempt == 1
+    runs-on: macos-15
+    timeout-minutes: 9
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - name: Check one simulator boot and confirmed Shutdown
+        shell: bash
+        run: |
+          python3 -u - <<'PY'
+          import json
+          import os
+          import subprocess
+          import time
+          from pathlib import Path
+
+          deadline = time.monotonic() + 510
+          runtime = "com.apple.CoreSimulator.SimRuntime.iOS-26-2"
+          model = "iPhone 16 Pro Max"
+
+          def call(label, args, limit):
+              remaining = deadline - time.monotonic()
+              if remaining <= 0:
+                  raise RuntimeError("Overall deadline reached before " + label)
+              start = time.monotonic()
+              try:
+                  p = subprocess.run(args, text=True, capture_output=True, timeout=min(limit, remaining))
+              except subprocess.TimeoutExpired:
+                  print(f"{label}: timeout after {time.monotonic()-start:.1f}s")
+                  raise
+              print(f"{label}: rc={p.returncode} elapsed={time.monotonic()-start:.1f}s")
+              if p.returncode:
+                  raise RuntimeError(label + " failed")
+              return p.stdout
+
+          def devices(label):
+              out = call(label, ["xcrun", "simctl", "list", "devices", "available", "-j"], 45)
+              return json.loads(out)["devices"].get(runtime, [])
+
+          if not Path(os.environ["DEVELOPER_DIR"]).is_dir():
+              raise RuntimeError("Pinned Xcode is unavailable")
+          if "Xcode 26.3" not in call("Xcode", ["xcodebuild", "-version"], 20).splitlines():
+              raise RuntimeError("Unexpected Xcode version")
+          found = [d for d in devices("initial inventory") if d.get("name") == model and d.get("isAvailable")]
+          if len(found) != 1 or found[0].get("state") != "Shutdown":
+              raise RuntimeError("Exact available simulator was not uniquely in Shutdown")
+          udid = found[0]["udid"]
+          boot_ok = False
+          stop_command_ok = False
+          try:
+              call("boot", ["xcrun", "simctl", "boot", udid], 30)
+              call("boot readiness", ["xcrun", "simctl", "bootstatus", udid, "-b"], 120)
+              boot_ok = True
+          finally:
+              try:
+                  call("stop", ["xcrun", "simctl", "shutdown", udid], 90)
+                  stop_command_ok = True
+              except (subprocess.TimeoutExpired, RuntimeError):
+                  print("Stop did not exit cleanly; verifying actual state once.")
+              exact = [d for d in devices("final inventory") if d.get("udid") == udid]
+              state = exact[0].get("state", "unknown") if len(exact) == 1 else "unknown"
+              print("Final state:", state)
+              if state != "Shutdown":
+                  raise RuntimeError("Shutdown was not confirmed")
+          if not boot_ok:
+              raise RuntimeError("Boot readiness was not confirmed")
+          if not stop_command_ok:
+              raise RuntimeError("Shutdown verified but stop command did not exit cleanly")
+          print("PASS: pinned iPhone became ready, stop exited cleanly, and exact device reached Shutdown.")
+          PY
