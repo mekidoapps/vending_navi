@@ -15,7 +15,7 @@ import '../application/machine_photo_update_controller.dart';
 import '../application/machine_photo_update_state.dart';
 import 'v2_machine_product_picker.dart';
 
-class V2MachinePhotoUpdateScreen extends ConsumerWidget {
+class V2MachinePhotoUpdateScreen extends ConsumerStatefulWidget {
   const V2MachinePhotoUpdateScreen({
     super.key,
     required this.machineId,
@@ -26,7 +26,76 @@ class V2MachinePhotoUpdateScreen extends ConsumerWidget {
   final VoidCallback? onReviewPressed;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<V2MachinePhotoUpdateScreen> createState() =>
+      _V2MachinePhotoUpdateScreenState();
+}
+
+class _V2MachinePhotoUpdateScreenState
+    extends ConsumerState<V2MachinePhotoUpdateScreen> {
+  bool _capturePending = false;
+
+  Future<void> _captureWithConsent() async {
+    if (_capturePending ||
+        ref.read(machinePhotoUpdateControllerProvider).isBusy) {
+      return;
+    }
+    final machineId = widget.machineId;
+    setState(() => _capturePending = true);
+    try {
+      var decisionMade = false;
+      final agreed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) {
+          void decide(bool agreed) {
+            if (decisionMade) return;
+            decisionMade = true;
+            Navigator.pop(dialogContext, agreed);
+          }
+
+          return AlertDialog(
+            title: const Text('写真の送信と画像認識について'),
+            content: const SingleChildScrollView(
+              child: Text(
+                '撮影した写真は、GoogleのFirebase Storageにアップロードされ、'
+                'サーバーを通じてGoogle CloudのVertex AIへ送信されます。'
+                '自販機の商品候補を画像認識で見つけるために使います。\n\n'
+                '同意して進むとカメラが開き、撮影した写真が送信されます。'
+                '人の顔や個人情報が写らないようにしてください。'
+                '商品情報と写真の正式な更新は、候補を確認した後に行います。'
+                'キャンセルすると撮影・送信は行いません。',
+              ),
+            ),
+            actions: [
+              TextButton(
+                key: const Key('machinePhotoUpdateConsentCancel'),
+                onPressed: () => decide(false),
+                child: const Text('キャンセル'),
+              ),
+              FilledButton(
+                key: const Key('machinePhotoUpdateConsentAgree'),
+                onPressed: () => decide(true),
+                child: const Text('同意して進む'),
+              ),
+            ],
+          );
+        },
+      );
+      if (agreed != true ||
+          !mounted ||
+          widget.machineId != machineId ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      await ref
+          .read(machinePhotoUpdateControllerProvider.notifier)
+          .captureAndRecognize();
+    } finally {
+      if (mounted) setState(() => _capturePending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(machinePhotoUpdateControllerProvider);
     final controller = ref.read(machinePhotoUpdateControllerProvider.notifier);
 
@@ -81,19 +150,17 @@ class V2MachinePhotoUpdateScreen extends ConsumerWidget {
               ],
               if (state.stage == MachinePhotoUpdateStage.ready) ...<Widget>[
                 _ReadySection(
-                  machineId: machineId,
+                  machineId: widget.machineId,
                   state: state,
-                  onReviewPressed: onReviewPressed,
+                  onReviewPressed: widget.onReviewPressed,
                 ),
                 const SizedBox(height: V2Spacing.md),
               ],
               FilledButton.icon(
                 key: const Key('machinePhotoUpdateCaptureButton'),
-                onPressed: state.isBusy
+                onPressed: state.isBusy || _capturePending
                     ? null
-                    : () async {
-                        await controller.captureAndRecognize();
-                      },
+                    : _captureWithConsent,
                 icon: state.isBusy
                     ? const SizedBox.square(
                         dimension: 18,
