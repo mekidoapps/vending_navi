@@ -1,7 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../../lib/features/machine_registration/application/providers/machine_registration_providers.dart';
+import '../../../../lib/features/machine_registration/domain/services/registration_photo_capture_source.dart';
 import '../../../../lib/features/machine_update/presentation/v2_machine_photo_update_screen.dart';
 import '../../../../lib/features/vending_machine/domain/value_objects/vending_machine_id.dart';
 
@@ -26,4 +30,73 @@ void main() {
     );
     expect(find.text('カメラで撮影'), findsOneWidget);
   });
+
+  for (final action in ['cancel', 'dismiss']) {
+    testWidgets('$action does not start the camera or upload', (tester) async {
+      final camera = _CountingCamera();
+      await _openCaptureConsent(tester, camera);
+      expect(find.textContaining('Firebase Storage'), findsOneWidget);
+      expect(find.textContaining('Google CloudのVertex AI'), findsOneWidget);
+      expect(camera.calls, 0);
+
+      if (action == 'cancel') {
+        await tester.tap(
+          find.byKey(const Key('machinePhotoUpdateConsentCancel')),
+        );
+      } else {
+        await tester.tapAt(const Offset(4, 4));
+      }
+      await tester.pumpAndSettle();
+
+      expect(camera.calls, 0);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('カメラで撮影'), findsOneWidget);
+    });
+  }
+
+  testWidgets('explicit consent starts the camera once', (tester) async {
+    final camera = _CountingCamera();
+    await _openCaptureConsent(tester, camera);
+    expect(camera.calls, 0);
+
+    final agree = find.byKey(const Key('machinePhotoUpdateConsentAgree'));
+    final onAgree = tester.widget<FilledButton>(agree).onPressed!;
+    onAgree();
+    onAgree();
+    await tester.pumpAndSettle();
+
+    expect(camera.calls, 1);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+}
+
+Future<void> _openCaptureConsent(
+  WidgetTester tester,
+  _CountingCamera camera,
+) async {
+  final machineId = VendingMachineId.tryParse('machine-test-001')!;
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        registrationPhotoCaptureSourceProvider.overrideWithValue(camera),
+      ],
+      child: MaterialApp(
+        home: V2MachinePhotoUpdateScreen(machineId: machineId),
+      ),
+    ),
+  );
+  final capture = find.byKey(const Key('machinePhotoUpdateCaptureButton'));
+  await tester.ensureVisible(capture);
+  await tester.tap(capture);
+  await tester.pumpAndSettle();
+}
+
+final class _CountingCamera implements RegistrationPhotoCaptureSource {
+  int calls = 0;
+
+  @override
+  Future<Uint8List?> capture() async {
+    calls++;
+    return null;
+  }
 }
