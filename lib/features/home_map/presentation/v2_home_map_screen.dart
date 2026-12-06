@@ -98,7 +98,8 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
 
   GoogleMapController? _mapController;
   Timer? _cameraIdleTimer;
-  int _cameraEpoch = 0;
+  int _mapEpoch = 0;
+  bool _cameraMoving = false;
   bool _isProductSearchPanelOpen = false;
 
   @override
@@ -358,11 +359,13 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
         }
       },
       onCameraMoveStarted: () {
-        _cameraEpoch++;
+        _mapEpoch++;
+        _cameraMoving = true;
         _cameraIdleTimer?.cancel();
         ref.read(osmMapControllerProvider.notifier).invalidate();
       },
       onCameraIdle: () {
+        _cameraMoving = false;
         _cameraIdleTimer?.cancel();
         _cameraIdleTimer = Timer(
           OsmMapBudget.cameraDebounce,
@@ -510,27 +513,18 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
   }
 
   Future<void> _loadVisibleMachines({
-    Product? productOverride,
-    ProductGenre? genreOverride,
     bool forceProductSearch = false,
     bool forceGenreSearch = false,
   }) async {
     final controller = _mapController;
-    final cameraEpoch = _cameraEpoch;
+    final epoch = _mapEpoch;
 
     MapViewportBounds? bounds;
     if (controller != null) {
-      final visibleRegion = await controller.getVisibleRegion();
-      if (!mounted) {
+      bounds = await _visibleBounds(controller);
+      if (!mounted || epoch != _mapEpoch) {
         return;
       }
-
-      bounds = MapViewportBounds(
-        south: visibleRegion.southwest.latitude,
-        west: visibleRegion.southwest.longitude,
-        north: visibleRegion.northeast.latitude,
-        east: visibleRegion.northeast.longitude,
-      );
 
       await ref
           .read(vendingMachineMapControllerProvider.notifier)
@@ -539,26 +533,17 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
       bounds = ref.read(vendingMachineMapControllerProvider).lastViewport;
     }
 
-    if (!mounted || bounds == null || cameraEpoch != _cameraEpoch) {
+    if (!mounted || bounds == null || epoch != _mapEpoch) {
       return;
     }
 
-    final product =
-        productOverride ?? ref.read(productSearchSelectionControllerProvider);
-    final genre =
-        genreOverride ?? ref.read(genreSearchSelectionControllerProvider);
+    final product = ref.read(productSearchSelectionControllerProvider);
+    final genre = ref.read(genreSearchSelectionControllerProvider);
 
-    final osmController = ref.read(osmMapControllerProvider.notifier);
     if (product != null || genre != null) {
-      osmController.suspend();
-    } else if (controller != null) {
-      final zoom = await controller.getZoomLevel();
-      if (mounted &&
-          cameraEpoch == _cameraEpoch &&
-          ref.read(productSearchSelectionControllerProvider) == null &&
-          ref.read(genreSearchSelectionControllerProvider) == null) {
-        unawaited(osmController.load(bounds, zoom));
-      }
+      ref.read(osmMapControllerProvider.notifier).suspend();
+    } else {
+      unawaited(_refreshOsm(bounds));
     }
 
     if (product != null) {
@@ -572,7 +557,7 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
             force: forceProductSearch,
           );
 
-      if (mounted) {
+      if (mounted && epoch == _mapEpoch) {
         _clearMachineSelectionIfProductFilteredOut(product);
       }
       return;
@@ -585,7 +570,7 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
           .read(genreMachineSearchControllerProvider.notifier)
           .search(genre: genre, viewport: bounds, force: forceGenreSearch);
 
-      if (mounted) {
+      if (mounted && epoch == _mapEpoch) {
         _clearMachineSelectionIfGenreFilteredOut(genre);
       }
       return;
@@ -593,6 +578,36 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
 
     ref.read(productMachineSearchControllerProvider.notifier).clear();
     ref.read(genreMachineSearchControllerProvider.notifier).clear();
+  }
+
+  Future<MapViewportBounds> _visibleBounds(
+    GoogleMapController controller,
+  ) async {
+    final region = await controller.getVisibleRegion();
+    return MapViewportBounds(
+      south: region.southwest.latitude,
+      west: region.southwest.longitude,
+      north: region.northeast.latitude,
+      east: region.northeast.longitude,
+    );
+  }
+
+  Future<void> _refreshOsm([MapViewportBounds? knownBounds]) async {
+    final controller = _mapController;
+    if (controller == null || _cameraMoving) return;
+    // A pending idle refresh will use the new selection and camera position.
+    if (knownBounds == null && (_cameraIdleTimer?.isActive ?? false)) return;
+    final epoch = _mapEpoch;
+    final bounds = knownBounds ?? await _visibleBounds(controller);
+    if (!mounted || epoch != _mapEpoch) return;
+    final zoom = await controller.getZoomLevel();
+    if (!mounted ||
+        epoch != _mapEpoch ||
+        ref.read(productSearchSelectionControllerProvider) != null ||
+        ref.read(genreSearchSelectionControllerProvider) != null) {
+      return;
+    }
+    await ref.read(osmMapControllerProvider.notifier).load(bounds, zoom);
   }
 
   Future<void> _selectMachine(VendingMachine machine) async {
@@ -670,6 +685,7 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
   }
 
   void _selectProduct(Product product) {
+    final epoch = ++_mapEpoch;
     ref.read(genreSearchSelectionControllerProvider.notifier).clear();
     ref.read(genreMachineSearchControllerProvider.notifier).clear();
     ref.read(productSearchSelectionControllerProvider.notifier).select(product);
@@ -681,14 +697,15 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
+      if (!mounted || epoch != _mapEpoch) {
         return;
       }
-      _loadVisibleMachines(productOverride: product, forceProductSearch: true);
+      _loadVisibleMachines(forceProductSearch: true);
     });
   }
 
   void _selectGenre(ProductGenre genre) {
+    final epoch = ++_mapEpoch;
     ref.read(productSearchSelectionControllerProvider.notifier).clear();
     ref.read(productMachineSearchControllerProvider.notifier).clear();
     ref.read(genreSearchSelectionControllerProvider.notifier).select(genre);
@@ -700,21 +717,25 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
+      if (!mounted || epoch != _mapEpoch) {
         return;
       }
-      _loadVisibleMachines(genreOverride: genre, forceGenreSearch: true);
+      _loadVisibleMachines(forceGenreSearch: true);
     });
   }
 
   void _clearSelectedProduct() {
+    _mapEpoch++;
     ref.read(productSearchSelectionControllerProvider.notifier).clear();
     ref.read(productMachineSearchControllerProvider.notifier).clear();
+    unawaited(_refreshOsm());
   }
 
   void _clearSelectedGenre() {
+    _mapEpoch++;
     ref.read(genreSearchSelectionControllerProvider.notifier).clear();
     ref.read(genreMachineSearchControllerProvider.notifier).clear();
+    unawaited(_refreshOsm());
   }
 
   void _clearMachineSelectionIfProductFilteredOut(Product product) {
