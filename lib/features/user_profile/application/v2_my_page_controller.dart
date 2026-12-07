@@ -440,8 +440,10 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
         .deleteAccount();
 
     if (!ref.mounted) return false;
-    if (authRepository.currentSession.userOrNull?.uid != uid) {
-      state = V2MyPageState.initial(authRepository.currentSession);
+    final sessionAfterDeletion = authRepository.currentSession;
+    final userAfterDeletion = sessionAfterDeletion.userOrNull;
+    if (userAfterDeletion != null && userAfterDeletion.uid != uid) {
+      state = V2MyPageState.initial(sessionAfterDeletion);
       return false;
     }
 
@@ -450,7 +452,7 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
     if (failure != null || result.valueOrNull != true) {
       state = V2MyPageState(
         session: authRepository.currentSession,
-        profile: state.profile,
+        profile: sessionAfterDeletion.isAuthenticated ? state.profile : null,
         failure:
             (usesApple
                 ? const ValidationFailure(
@@ -474,9 +476,29 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
 
     // Server-side Auth deletion is already complete.
     // Clear the local Firebase Auth session as well.
-    await authRepository.signOut();
-
-    state = V2MyPageState.initial(const GuestAuthSession());
+    if (userAfterDeletion != null) {
+      await authRepository.signOut();
+      if (!ref.mounted) return false;
+    }
+    final finalSession = authRepository.currentSession;
+    if (finalSession.isAuthenticated) {
+      state = V2MyPageState(
+        session: finalSession,
+        profile: null,
+        failure: finalSession.userOrNull?.uid == uid
+            ? const ValidationFailure(
+                field: 'accountDeletion',
+                userMessage:
+                    'アカウントは削除されましたが、端末のログアウトが完了しませんでした。アプリを開き直してください。',
+              )
+            : null,
+        isLoading: false,
+        isSavingDisplayName: false,
+        isSigningOut: false,
+      );
+      return false;
+    }
+    state = V2MyPageState.initial(finalSession);
 
     return true;
   }
