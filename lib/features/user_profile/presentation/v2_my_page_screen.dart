@@ -32,6 +32,14 @@ class V2MyPageScreen extends ConsumerStatefulWidget {
 
 class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
   bool _deleteFlowOpen = false;
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -55,6 +63,7 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
         child: RefreshIndicator(
           onRefresh: _refreshAll,
           child: ListView(
+            controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(
               V2Spacing.md,
@@ -362,12 +371,24 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
         .read(v2MyPageControllerProvider.notifier)
         .deleteAccount(expectedUid: expectedUid);
 
-    if (!mounted || !success) {
+    if (!mounted) {
+      return;
+    }
+    if (!success) {
+      final failure = ref.read(v2MyPageControllerProvider).failure;
+      if (failure != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(failure.userMessage)));
+      }
       return;
     }
 
     if (widget.enableFavoriteProducts) {
       ref.read(favoriteProductsControllerProvider.notifier).clearForGuest();
+    }
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
     }
 
     ScaffoldMessenger.of(
