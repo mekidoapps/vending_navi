@@ -150,6 +150,29 @@ void main() {
       );
     },
   );
+  test('confirmed deletion counts as success after auth becomes guest', () async {
+    final gate = Completer<AppResult<bool>>();
+    deletion.pending = gate.future;
+    final operation = controller.deleteAccount();
+    await Future<void>.delayed(Duration.zero);
+    session = const GuestAuthSession();
+    gate.complete(const AppResult.success(true));
+    expect(await operation, isTrue);
+    expect(events, ['revoke', 'delete']);
+    expect(container.read(v2MyPageControllerProvider).isAuthenticated, isFalse);
+  });
+  test('losing the session alone does not confirm deletion', () async {
+    final gate = Completer<AppResult<bool>>();
+    deletion.pending = gate.future;
+    final operation = controller.deleteAccount();
+    await Future<void>.delayed(Duration.zero);
+    session = const GuestAuthSession();
+    gate.complete(const AppResult.failure(NetworkFailure()));
+    expect(await operation, isFalse);
+    expect(events, ['revoke', 'delete']);
+    expect(container.read(v2MyPageControllerProvider).isAuthenticated, isFalse);
+    expect(container.read(v2MyPageControllerProvider).failure, isNotNull);
+  });
   test(
     'Apple provider on a linked account still requires revocation',
     () async {
