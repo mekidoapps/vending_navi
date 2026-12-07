@@ -13,11 +13,14 @@ final class CallableAccountDeletionDataSource
   final FirebaseFunctions _functions;
 
   @override
-  Future<Map<String, Object?>> deleteAccount() async {
+  Future<Map<String, Object?>> deleteAccount({
+    required String expectedUid,
+  }) async {
     final callable = _functions.httpsCallable(functionName);
 
-    final response = await callable.call<Object?>(const <String, Object?>{
+    final response = await callable.call<Object?>(<String, Object?>{
       'confirmation': confirmation,
+      'expectedUid': expectedUid,
     });
 
     final data = response.data;

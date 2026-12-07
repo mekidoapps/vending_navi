@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../theme/app_theme.dart';
 import 'bootstrap/bootstrap_result.dart';
+import 'router/account_navigation_boundary.dart';
 import 'router/app_router.dart';
 import 'router/entry_mode.dart';
 import 'theme/v2_theme.dart';
@@ -88,6 +89,10 @@ class _VendingNaviAppState extends State<VendingNaviApp> {
           ? V2Theme.light()
           : AppTheme.light(),
       routerConfig: router,
+      builder: widget.entryMode == AppEntryMode.v2
+          ? (_, child) =>
+                AccountNavigationBoundary(router: router, child: child!)
+          : null,
     );
   }
 }

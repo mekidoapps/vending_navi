@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_failure.dart';
+import '../../machine_registration/application/draft_session.dart';
 import '../domain/models/machine_product_update_draft.dart';
 import 'machine_product_update_state.dart';
 import 'providers/machine_product_update_providers.dart';
@@ -13,8 +14,11 @@ final machineProductUpdateControllerProvider =
 
 final class MachineProductUpdateController
     extends Notifier<MachineProductUpdateState> {
+  late bool Function() _ownsDraft;
+
   @override
   MachineProductUpdateState build() {
+    _ownsDraft = watchDraftSession(ref);
     return MachineProductUpdateState.initial();
   }
 
@@ -47,7 +51,8 @@ final class MachineProductUpdateController
   }
 
   Future<bool> submit() async {
-    if (state.isSubmitting) {
+    final isCurrent = _ownsDraft;
+    if (!isCurrent() || state.isSubmitting) {
       return false;
     }
 
@@ -75,6 +80,7 @@ final class MachineProductUpdateController
     final result = await ref
         .read(machineProductUpdateRepositoryProvider)
         .updateProducts(requestId: requestId, draft: draft);
+    if (!isCurrent()) return false;
 
     final failure = result.failureOrNull;
 

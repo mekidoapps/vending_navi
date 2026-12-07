@@ -5,6 +5,7 @@ import 'package:vending_app/app/router/app_router.dart';
 import 'package:vending_app/app/router/entry_mode.dart';
 
 import 'package:vending_app/core/result/app_result.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
 import 'package:vending_app/features/machine_update/application/machine_photo_update_controller.dart';
 import 'package:vending_app/features/machine_update/application/machine_photo_update_state.dart';
 import 'package:vending_app/features/machine_update/application/providers/machine_photo_update_submit_providers.dart';
@@ -23,6 +24,8 @@ import 'package:vending_app/features/vending_machine/domain/entities/vending_mac
 import 'package:vending_app/features/vending_machine/domain/value_objects/geo_coordinate.dart';
 import 'package:vending_app/features/vending_machine/domain/value_objects/vending_machine_id.dart';
 
+import '../../support/session_test_auth.dart';
+
 void main() {
   testWidgets('更新メニューの写真候補を確認し、戻っても選択を保ち、同じ自販機に保存する', (tester) async {
     final machineId = VendingMachineId.parse('machine_photo_target');
@@ -32,6 +35,7 @@ void main() {
     final writes = _PhotoUpdateWrites();
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         vendingMachineDetailProvider(
           machineId,
         ).overrideWithValue(AsyncData(AppResult.success(detail))),
@@ -129,6 +133,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth()),
           for (final id in [firstId, secondId])
             vendingMachineDetailProvider(
               id,

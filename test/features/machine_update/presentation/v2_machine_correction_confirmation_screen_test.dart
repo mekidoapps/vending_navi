@@ -1,24 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vending_app/core/result/app_result.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
+import 'package:vending_app/features/machine_update/application/machine_correction_controller.dart';
+import 'package:vending_app/features/machine_update/domain/models/machine_correction_draft.dart';
+import 'package:vending_app/features/machine_update/domain/models/machine_correction_field.dart';
+import 'package:vending_app/features/machine_update/presentation/v2_machine_correction_confirmation_screen.dart';
+import 'package:vending_app/features/product_master/domain/value_objects/master_id.dart';
+import 'package:vending_app/features/vending_machine/application/models/vending_machine_detail_data.dart';
+import 'package:vending_app/features/vending_machine/application/providers/vending_machine_detail_providers.dart';
+import 'package:vending_app/features/vending_machine/domain/entities/vending_machine.dart';
+import 'package:vending_app/features/vending_machine/domain/entities/vending_machine_enums.dart';
+import 'package:vending_app/features/vending_machine/domain/value_objects/geo_coordinate.dart';
+import 'package:vending_app/features/vending_machine/domain/value_objects/vending_machine_id.dart';
 
-import '../../../../lib/core/result/app_result.dart';
-import '../../../../lib/features/machine_update/application/machine_correction_controller.dart';
-import '../../../../lib/features/machine_update/domain/models/machine_correction_draft.dart';
-import '../../../../lib/features/machine_update/domain/models/machine_correction_field.dart';
-import '../../../../lib/features/machine_update/presentation/v2_machine_correction_confirmation_screen.dart';
-import '../../../../lib/features/product_master/domain/value_objects/master_id.dart';
-import '../../../../lib/features/vending_machine/application/models/vending_machine_detail_data.dart';
-import '../../../../lib/features/vending_machine/application/providers/vending_machine_detail_providers.dart';
-import '../../../../lib/features/vending_machine/domain/entities/vending_machine.dart';
-import '../../../../lib/features/vending_machine/domain/entities/vending_machine_enums.dart';
-import '../../../../lib/features/vending_machine/domain/value_objects/geo_coordinate.dart';
-import '../../../../lib/features/vending_machine/domain/value_objects/vending_machine_id.dart';
+import '../../../support/session_test_auth.dart';
 
 void main() {
   testWidgets('missing correction draft is rejected safely', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth()),
+        ],
         child: MaterialApp(
           home: V2MachineCorrectionConfirmationScreen(
             machineId: _machineId,
@@ -43,6 +48,7 @@ void main() {
   ) async {
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         vendingMachineDetailProvider.overrideWith((ref, machineId) async {
           return AppResult<VendingMachineDetailData>.success(_detail());
         }),

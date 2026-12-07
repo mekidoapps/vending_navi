@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_failure.dart';
+import 'draft_session.dart';
 import 'machine_registration_controller.dart';
 import 'providers/registration_duplicate_candidates_providers.dart';
 import 'registration_duplicate_candidates_state.dart';
@@ -18,12 +19,17 @@ final class RegistrationDuplicateCandidatesController
     extends Notifier<RegistrationDuplicateCandidatesState> {
   var _requestSerial = 0;
 
+  late bool Function() _ownsDraft;
+
   @override
   RegistrationDuplicateCandidatesState build() {
+    _ownsDraft = watchDraftSession(ref, requireUser: false);
     return const RegistrationDuplicateCandidatesState();
   }
 
   Future<void> load() async {
+    final isCurrent = _ownsDraft;
+    if (!isCurrent()) return;
     final location = ref
         .read(machineRegistrationControllerProvider)
         .draft
@@ -45,7 +51,7 @@ final class RegistrationDuplicateCandidatesController
         .read(registrationDuplicateSearchServiceProvider)
         .search(location);
 
-    if (requestId != _requestSerial) {
+    if (!isCurrent() || requestId != _requestSerial) {
       return;
     }
 

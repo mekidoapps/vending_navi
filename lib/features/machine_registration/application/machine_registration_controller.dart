@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_failure.dart';
+import '../../auth/application/providers/account_session_scope.dart';
 import '../../product_master/domain/value_objects/master_id.dart';
 import '../../vending_machine/domain/entities/vending_machine_enums.dart';
 import '../../vending_machine/domain/value_objects/geo_coordinate.dart';
 import '../domain/entities/machine_registration_draft.dart';
 import '../domain/entities/machine_registration_method.dart';
+import 'draft_session.dart';
 import 'machine_registration_state.dart';
 import 'providers/machine_registration_providers.dart';
 
@@ -17,8 +19,17 @@ final machineRegistrationControllerProvider =
 
 final class MachineRegistrationController
     extends Notifier<MachineRegistrationState> {
+  late bool Function() _ownsDraft;
+
   @override
   MachineRegistrationState build() {
+    _ownsDraft = guardDraftSession(ref, ref.read(accountSessionScopeProvider));
+    ref.listen(accountSessionScopeProvider, (previous, next) {
+      _ownsDraft = guardDraftSession(ref, next);
+      // The login prompt can be opened from a registration started as a guest.
+      if (previous?.uid == null && next.uid != null) return;
+      state = _initialState();
+    });
     return _initialState();
   }
 
@@ -200,7 +211,8 @@ final class MachineRegistrationController
   }
 
   Future<bool> submit() async {
-    if (state.isSubmitting) {
+    final isCurrent = _ownsDraft;
+    if (!isCurrent() || state.isSubmitting) {
       return false;
     }
 
@@ -216,9 +228,11 @@ final class MachineRegistrationController
       clearFailure: true,
     );
 
+    final draft = state.draft;
     final result = await ref
         .read(machineRegistrationRepositoryProvider)
-        .createVendingMachine(state.draft);
+        .createVendingMachine(draft);
+    if (!isCurrent() || state.draft.requestId != draft.requestId) return false;
 
     final failure = result.failureOrNull;
     if (failure != null) {

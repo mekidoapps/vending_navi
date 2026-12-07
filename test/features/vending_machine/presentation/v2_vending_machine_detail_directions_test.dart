@@ -1,3 +1,5 @@
+import '../../../support/session_test_auth.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +23,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
           vendingMachineDetailProvider(data.machine.id).overrideWithValue(
             AsyncValue<AppResult<VendingMachineDetailData>>.data(
               AppResult<VendingMachineDetailData>.success(data),
@@ -51,6 +54,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
           vendingMachineDetailProvider(data.machine.id).overrideWithValue(
             AsyncValue<AppResult<VendingMachineDetailData>>.data(
               AppResult<VendingMachineDetailData>.success(data),

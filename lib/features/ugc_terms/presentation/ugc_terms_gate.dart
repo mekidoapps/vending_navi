@@ -3,31 +3,36 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../core/firebase/firebase_providers.dart';
+import '../../auth/application/providers/account_bound_functions.dart';
+import '../../auth/application/providers/account_session_scope.dart';
 
 abstract final class UgcTermsGate {
   static const _version = '2026-09-06';
 
   static Future<bool> ensure(BuildContext context, WidgetRef ref) async {
+    final owner = ref.read(accountSessionScopeProvider);
+    final scope = ref.read(accountSessionScopeProvider.notifier);
+    bool isCurrent() => scope.isCurrent(owner);
+    if (owner.uid == null || !isCurrent()) return false;
     final consentService = ref.read(ugcTermsConsentServiceProvider);
     try {
-      if (await consentService.hasAcceptedCurrentTerms()) return true;
+      if (await consentService.hasAcceptedCurrentTerms()) return context.mounted && isCurrent();
     } on FirebaseFunctionsException {
-      if (context.mounted) _error(context);
+      if (context.mounted && isCurrent()) _error(context);
       return false;
     }
-    if (!context.mounted) return false;
+    if (!context.mounted || !isCurrent()) return false;
     final accepted = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       builder: (_) => const UgcTermsSheet(),
     );
-    if (accepted != true || !context.mounted) return false;
+    if (accepted != true || !context.mounted || !isCurrent()) return false;
     try {
       await consentService.acceptCurrentTerms();
-      return true;
+      return context.mounted && isCurrent();
     } on FirebaseFunctionsException {
-      if (context.mounted) _error(context);
+      if (context.mounted && isCurrent()) _error(context);
       return false;
     }
   }
@@ -44,27 +49,23 @@ abstract interface class UgcTermsConsentService {
 }
 
 final ugcTermsConsentServiceProvider = Provider<UgcTermsConsentService>(
-  (ref) => CallableUgcTermsConsentService(ref.watch(cloudFunctionsProvider)),
+  (ref) => CallableUgcTermsConsentService(ref.watch(accountBoundFunctionsProvider)),
 );
 
 final class CallableUgcTermsConsentService implements UgcTermsConsentService {
   CallableUgcTermsConsentService(this._functions);
 
-  final FirebaseFunctions _functions;
+  final AccountBoundFunctions _functions;
 
   @override
   Future<bool> hasAcceptedCurrentTerms() async {
-    final result = await _functions
-        .httpsCallable('getUgcTermsConsent')
-        .call<Map<Object?, Object?>>();
-    return result.data?['accepted'] == true;
+    final result = await _functions.call<Map<Object?, Object?>>('getUgcTermsConsent');
+    return result.data['accepted'] == true;
   }
 
   @override
   Future<void> acceptCurrentTerms() async {
-    await _functions
-        .httpsCallable('acceptUgcTerms')
-        .call<Map<Object?, Object?>>(<String, Object?>{'version': UgcTermsGate._version});
+    await _functions.call<Map<Object?, Object?>>('acceptUgcTerms', <String, Object?>{'version': UgcTermsGate._version});
   }
 }
 

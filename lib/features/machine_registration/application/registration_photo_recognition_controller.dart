@@ -4,6 +4,7 @@ import '../../product_master/application/providers/product_master_providers.dart
 import '../../product_master/domain/entities/manufacturer.dart';
 import '../../product_master/domain/entities/product.dart';
 import '../domain/entities/photo_recognition_result.dart';
+import 'draft_session.dart';
 import 'providers/machine_registration_providers.dart';
 import 'registration_photo_recognition_state.dart';
 
@@ -18,8 +19,11 @@ final registrationPhotoRecognitionControllerProvider =
 
 final class RegistrationPhotoRecognitionController
     extends Notifier<RegistrationPhotoRecognitionState> {
+  late bool Function() _ownsDraft;
+
   @override
   RegistrationPhotoRecognitionState build() {
+    _ownsDraft = watchDraftSession(ref);
     return const RegistrationPhotoRecognitionState();
   }
 
@@ -56,6 +60,8 @@ final class RegistrationPhotoRecognitionController
     required String uploadId,
     required String recognitionRequestId,
   }) async {
+    final isCurrent = _ownsDraft;
+    if (!isCurrent()) return;
     state = RegistrationPhotoRecognitionState(
       stage: RegistrationPhotoRecognitionStage.loading,
       uploadId: uploadId,
@@ -68,6 +74,9 @@ final class RegistrationPhotoRecognitionController
           recognitionRequestId: recognitionRequestId,
           uploadId: uploadId,
         );
+    if (!isCurrent() || state.recognitionRequestId != recognitionRequestId) {
+      return;
+    }
 
     if (recognitionResult.failureOrNull != null) {
       state = RegistrationPhotoRecognitionState(
@@ -94,9 +103,15 @@ final class RegistrationPhotoRecognitionController
     final manufacturerResult = await ref
         .read(manufacturerRepositoryProvider)
         .getManufacturers(activeOnly: true);
+    if (!isCurrent() || state.recognitionRequestId != recognitionRequestId) {
+      return;
+    }
     final productResult = await ref
         .read(productRepositoryProvider)
         .getProducts(activeOnly: true);
+    if (!isCurrent() || state.recognitionRequestId != recognitionRequestId) {
+      return;
+    }
 
     if (manufacturerResult.failureOrNull != null ||
         productResult.failureOrNull != null) {

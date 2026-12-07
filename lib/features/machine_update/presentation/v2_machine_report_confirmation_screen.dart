@@ -5,6 +5,7 @@ import '../../../app/theme/v2_color_tokens.dart';
 import '../../../app/theme/v2_radius.dart';
 import '../../../app/theme/v2_spacing.dart';
 import '../../../app/theme/v2_theme.dart';
+import '../../auth/application/providers/account_session_scope.dart';
 import '../../content_blocking/application/blocked_content_state.dart';
 import '../../vending_machine/domain/value_objects/vending_machine_id.dart';
 import '../application/machine_report_controller.dart';
@@ -52,13 +53,15 @@ class _V2MachineReportConfirmationScreenState
   }
 
   Future<void> _submit() async {
+    final owner = ref.read(accountSessionScopeProvider);
+    final scope = ref.read(accountSessionScopeProvider.notifier);
     final draft = ref.read(machineReportControllerProvider).draft;
     if (draft == null) return;
     final submitted = await ref
         .read(machineReportControllerProvider.notifier)
         .submit();
 
-    if (!mounted || !submitted) {
+    if (!mounted || !scope.isCurrent(owner) || !submitted) {
       return;
     }
 
@@ -67,41 +70,43 @@ class _V2MachineReportConfirmationScreenState
     // state or a report response.
     final target = _blockTarget(draft);
     final mode = await _resolveBlockMode(target);
-    if (!mounted) return;
+    if (!mounted || !scope.isCurrent(owner)) return;
 
     final blockAfterReport = mode == null
         ? false
         : await showDialog<bool>(
-            context: context,
-            builder: (dialogContext) => AlertDialog(
-              title: const Text('報告を受け付けました'),
-              content: Text(_blockPrompt(target, mode)),
-              actions: <Widget>[
-                TextButton(
-                  key: const Key('reportBlockCancelButton'),
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: const Text('今回はしない'),
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('報告を受け付けました'),
+                  content: Text(_blockPrompt(target, mode)),
+                  actions: <Widget>[
+                    TextButton(
+                      key: const Key('reportBlockCancelButton'),
+                      onPressed: () => Navigator.of(dialogContext).pop(false),
+                      child: const Text('今回はしない'),
+                    ),
+                    FilledButton(
+                      key: const Key('reportBlockConfirmButton'),
+                      onPressed: () => Navigator.of(dialogContext).pop(true),
+                      child: const Text('非表示にする'),
+                    ),
+                  ],
                 ),
-                FilledButton(
-                  key: const Key('reportBlockConfirmButton'),
-                  onPressed: () => Navigator.of(dialogContext).pop(true),
-                  child: const Text('非表示にする'),
-                ),
-              ],
-            ),
-          ) ??
+              ) ??
               false;
 
-    if (!mounted) return;
+    if (!mounted || !scope.isCurrent(owner)) return;
     var blockFailed = false;
     if (blockAfterReport == true) {
-      final blocked = await ref.read(blockedContentProvider.notifier).block(
-        targetType: target.targetType,
-        machineId: target.machineId,
-        photoId: target.photoId,
-        productId: target.productId,
-      );
-      if (!mounted) return;
+      final blocked = await ref
+          .read(blockedContentProvider.notifier)
+          .block(
+            targetType: target.targetType,
+            machineId: target.machineId,
+            photoId: target.photoId,
+            productId: target.productId,
+          );
+      if (!mounted || !scope.isCurrent(owner)) return;
       if (!blocked) {
         blockFailed = true;
       }
@@ -110,9 +115,7 @@ class _V2MachineReportConfirmationScreenState
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          blockFailed
-              ? '報告を受け付けました。非表示設定を変更できませんでした。'
-              : '報告を受け付けました。',
+          blockFailed ? '報告を受け付けました。非表示設定を変更できませんでした。' : '報告を受け付けました。',
         ),
       ),
     );
@@ -138,10 +141,7 @@ class _V2MachineReportConfirmationScreenState
         productId: draft.productId,
       );
 
-  static String _blockPrompt(
-    ContentBlockTarget target,
-    ContentBlockMode mode,
-  ) {
+  static String _blockPrompt(ContentBlockTarget target, ContentBlockMode mode) {
     if (mode == ContentBlockMode.actor) {
       return 'この投稿者のコンテンツも非表示にしますか？';
     }

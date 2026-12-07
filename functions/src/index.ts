@@ -1,3 +1,4 @@
+import {accountBoundInput} from "./account_bound_input";
 import {getApp, initializeApp} from "firebase-admin/app";
 import {getAuth} from "firebase-admin/auth";
 import {getFirestore} from "firebase-admin/firestore";
@@ -92,7 +93,10 @@ export const acceptUgcTerms = onCall(
     if (request.auth === undefined) {
       throw new HttpsError("unauthenticated", "Authentication is required.");
     }
-    return acceptUgcTermsForUser(adminFirestore(), request.auth.uid, request.data?.version);
+    const payload = accountBoundInput(request.data, request.auth.uid);
+    const version = typeof payload === "object" && payload !== null && "version" in payload ?
+      payload.version : undefined;
+    return acceptUgcTermsForUser(adminFirestore(), request.auth.uid, version);
   },
 );
 
@@ -102,6 +106,7 @@ export const getUgcTermsConsent = onCall(
     if (request.auth === undefined) {
       throw new HttpsError("unauthenticated", "Authentication is required.");
     }
+    accountBoundInput(request.data, request.auth.uid);
     return getUgcTermsConsentForUser(adminFirestore(), request.auth.uid);
   },
 );
@@ -129,6 +134,7 @@ export const createVendingMachine = onCall(
         "Authentication is required.",
       );
     }
+    const payload = accountBoundInput(request.data, request.auth.uid);
 
     await assertUgcTermsAccepted(adminFirestore(), request.auth.uid);
 
@@ -143,7 +149,7 @@ export const createVendingMachine = onCall(
         adminFirestore(),
         adminStorageBucket(),
         request.auth.uid,
-        request.data,
+        payload,
       );
     } catch (error: unknown) {
       if (error instanceof HttpsError) {
@@ -193,6 +199,7 @@ export const recognizeVendingMachinePhoto = onCall(
         "Authentication is required.",
       );
     }
+    const payload = accountBoundInput(request.data, request.auth.uid);
 
     await enforceOperationRateLimit(
       adminFirestore(),
@@ -206,7 +213,7 @@ export const recognizeVendingMachinePhoto = onCall(
         adminStorageBucket(),
         runtimeRecognitionProvider(),
         request.auth.uid,
-        request.data,
+        payload,
       );
     } catch (error: unknown) {
       if (error instanceof HttpsError) {
@@ -254,6 +261,7 @@ export const updateVendingMachineProducts = onCall(
         "Authentication is required.",
       );
     }
+    const payload = accountBoundInput(request.data, request.auth.uid);
 
     await assertUgcTermsAccepted(adminFirestore(), request.auth.uid);
 
@@ -268,7 +276,7 @@ export const updateVendingMachineProducts = onCall(
         adminFirestore(),
         adminStorageBucket(),
         request.auth.uid,
-        request.data,
+        payload,
       );
     } catch (error) {
       if (error instanceof HttpsError) {
@@ -328,6 +336,7 @@ export const addVendingMachinePhoto = onCall(
         "Authentication is required.",
       );
     }
+    const payload = accountBoundInput(request.data, request.auth.uid);
 
     await assertUgcTermsAccepted(adminFirestore(), request.auth.uid);
 
@@ -342,7 +351,7 @@ export const addVendingMachinePhoto = onCall(
         adminFirestore(),
         adminStorageBucket(),
         request.auth.uid,
-        request.data,
+        payload,
       );
     } catch (error: unknown) {
       if (error instanceof HttpsError) {
@@ -401,6 +410,7 @@ export const submitMachineCorrection = onCall(
         "Authentication is required.",
       );
     }
+    const payload = accountBoundInput(request.data, request.auth.uid);
 
     await enforceOperationRateLimit(
       adminFirestore(),
@@ -412,7 +422,7 @@ export const submitMachineCorrection = onCall(
       return await submitMachineCorrectionForUser(
         adminFirestore(),
         request.auth.uid,
-        request.data,
+        payload,
       );
     } catch (error: unknown) {
       if (error instanceof HttpsError) {
@@ -471,6 +481,7 @@ export const submitMachineReport = onCall(
         "Authentication is required.",
       );
     }
+    const payload = accountBoundInput(request.data, request.auth.uid);
 
     await enforceOperationRateLimit(
       adminFirestore(),
@@ -482,7 +493,7 @@ export const submitMachineReport = onCall(
       return await submitMachineReportForUser(
         adminFirestore(),
         request.auth.uid,
-        request.data,
+        payload,
       );
     } catch (error: unknown) {
       if (error instanceof HttpsError) {
@@ -526,24 +537,28 @@ export const submitMachineReport = onCall(
 
 export const blockContentSource = onCall({enforceAppCheck: enforceAppCheckForRuntime}, async (request) => {
   if (request.auth === undefined) throw new HttpsError("unauthenticated", "Authentication is required.");
+  const payload = accountBoundInput(request.data, request.auth.uid);
   await enforceOperationRateLimit(adminFirestore(), request.auth.uid, "blockContentSource");
-  return blockContentSourceForUser(adminFirestore(), request.auth.uid, request.data);
+  return blockContentSourceForUser(adminFirestore(), request.auth.uid, payload);
 });
 
 export const resolveContentBlockMode = onCall({enforceAppCheck: enforceAppCheckForRuntime}, async (request) => {
   if (request.auth === undefined) throw new HttpsError("unauthenticated", "Authentication is required.");
+  const payload = accountBoundInput(request.data, request.auth.uid);
   await enforceOperationRateLimit(adminFirestore(), request.auth.uid, "resolveContentBlockMode");
-  return resolveContentBlockModeForUser(adminFirestore(), request.data);
+  return resolveContentBlockModeForUser(adminFirestore(), payload);
 });
 
 export const unblockContentSource = onCall({enforceAppCheck: enforceAppCheckForRuntime}, async (request) => {
   if (request.auth === undefined) throw new HttpsError("unauthenticated", "Authentication is required.");
+  const payload = accountBoundInput(request.data, request.auth.uid);
   await enforceOperationRateLimit(adminFirestore(), request.auth.uid, "unblockContentSource");
-  return unblockContentSourceForUser(adminFirestore(), request.auth.uid, request.data);
+  return unblockContentSourceForUser(adminFirestore(), request.auth.uid, payload);
 });
 
 export const getBlockedContentIds = onCall({enforceAppCheck: enforceAppCheckForRuntime}, async (request) => {
   if (request.auth === undefined) throw new HttpsError("unauthenticated", "Authentication is required.");
+  accountBoundInput(request.data, request.auth.uid);
   await enforceOperationRateLimit(adminFirestore(), request.auth.uid, "getBlockedContentIds");
   return getBlockedContentIdsForUser(adminFirestore(), request.auth.uid);
 });
@@ -638,7 +653,7 @@ export const deleteAccount = onCall(
 
     try {
       parseDeleteAccountInput(
-        request.data,
+        accountBoundInput(request.data, request.auth.uid),
       );
 
       assertRecentAuthentication(

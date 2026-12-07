@@ -3,19 +3,28 @@ import 'package:vending_app/features/user_profile/data/repositories/account_dele
 import 'package:vending_app/features/user_profile/data/sources/account_deletion_data_source.dart';
 
 void main() {
-  test('deleteAccount success requires deleted=true', () async {
-    final source = _FakeAccountDeletionDataSource(
-      response: const <String, Object?>{'deleted': true},
-    );
+  test(
+    'deleteAccount success requires the documented Auth and Storage confirmations',
+    () async {
+      final source = _FakeAccountDeletionDataSource(
+        response: const <String, Object?>{
+          'deleted': true,
+          'summary': {
+            'authenticationDeleted': true,
+            'temporaryStorageDeleted': true,
+          },
+        },
+      );
 
-    final repository = AccountDeletionRepositoryImpl(source);
+      final repository = AccountDeletionRepositoryImpl(source);
 
-    final result = await repository.deleteAccount();
+      final result = await repository.deleteAccount(expectedUid: 'A');
 
-    expect(result.isSuccess, isTrue);
-    expect(result.valueOrNull, isTrue);
-    expect(source.callCount, 1);
-  });
+      expect(result.isSuccess, isTrue);
+      expect(result.valueOrNull, isTrue);
+      expect(source.callCount, 1);
+    },
+  );
 
   test('deleteAccount rejects malformed success response', () async {
     final source = _FakeAccountDeletionDataSource(
@@ -24,7 +33,7 @@ void main() {
 
     final repository = AccountDeletionRepositoryImpl(source);
 
-    final result = await repository.deleteAccount();
+    final result = await repository.deleteAccount(expectedUid: 'A');
 
     expect(result.isFailure, isTrue);
   });
@@ -39,7 +48,9 @@ final class _FakeAccountDeletionDataSource
   int callCount = 0;
 
   @override
-  Future<Map<String, Object?>> deleteAccount() async {
+  Future<Map<String, Object?>> deleteAccount({
+    required String expectedUid,
+  }) async {
     callCount += 1;
     return response;
   }

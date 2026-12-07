@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vending_app/core/result/app_result.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
 import 'package:vending_app/features/machine_registration/application/machine_registration_controller.dart';
 import 'package:vending_app/features/machine_registration/application/machine_registration_state.dart';
 import 'package:vending_app/features/machine_registration/domain/entities/machine_registration_method.dart';
@@ -11,6 +12,8 @@ import 'package:vending_app/features/product_master/domain/entities/manufacturer
 import 'package:vending_app/features/product_master/domain/repositories/manufacturer_repository.dart';
 import 'package:vending_app/features/product_master/domain/value_objects/master_id.dart';
 
+import '../../../support/session_test_auth.dart';
+
 void main() {
   testWidgets('メーカーマスタから選択してdraftへManufacturerIdを保存する', (
     WidgetTester tester,
@@ -18,6 +21,7 @@ void main() {
     final manufacturer = _manufacturer();
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         manufacturerRepositoryProvider.overrideWithValue(
           _FakeManufacturerRepository(<Manufacturer>[manufacturer]),
         ),
@@ -62,6 +66,7 @@ void main() {
   testWidgets('分からないを選ぶとlocationOnlyへ切り替える', (WidgetTester tester) async {
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         manufacturerRepositoryProvider.overrideWithValue(
           const _FakeManufacturerRepository(<Manufacturer>[]),
         ),

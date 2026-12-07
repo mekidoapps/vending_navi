@@ -7,6 +7,7 @@ import '../../../app/theme/v2_spacing.dart';
 import '../../../app/theme/v2_theme.dart';
 import '../../../core/ui/states/v2_error_state.dart';
 import '../../../core/ui/states/v2_loading_state.dart';
+import '../../machine_registration/application/draft_session.dart';
 import '../../vending_machine/application/models/vending_machine_detail_data.dart';
 import '../../vending_machine/application/providers/vending_machine_detail_providers.dart';
 import '../../vending_machine/domain/value_objects/vending_machine_id.dart';
@@ -45,6 +46,7 @@ class V2MachinePhotoUpdateReviewScreen extends ConsumerWidget {
       );
     }
 
+    final isCurrent = captureDraftAction(ref);
     final detail = ref.watch(vendingMachineDetailProvider(machineId));
 
     final submitState = ref.watch(
@@ -70,7 +72,7 @@ class V2MachinePhotoUpdateReviewScreen extends ConsumerWidget {
                 photoState: photoState,
                 detail: data,
                 submitState: submitState,
-                onSubmit: () => _submit(context, ref, photoState, data),
+                onSubmit: () => _submit(context, ref, photoState, data, isCurrent),
               ),
               onFailure: (failure) => V2ErrorState(
                 title: failure.userTitle,
@@ -93,14 +95,15 @@ class V2MachinePhotoUpdateReviewScreen extends ConsumerWidget {
     WidgetRef ref,
     MachinePhotoUpdateState photoState,
     VendingMachineDetailData detail,
+    bool Function() isCurrent,
   ) async {
     final uploadId = photoState.uploadId;
 
-    if (uploadId == null) {
+    if (uploadId == null || !isCurrent()) {
       return;
     }
 
-    if (!await UgcTermsGate.ensure(context, ref) || !context.mounted) return;
+    if (!await UgcTermsGate.ensure(context, ref) || !isCurrent()) return;
 
     final plan = MachinePhotoProductUpdatePlanner.build(
       currentProducts: detail.products,
@@ -118,7 +121,7 @@ class V2MachinePhotoUpdateReviewScreen extends ConsumerWidget {
         .read(machinePhotoUpdateSubmitControllerProvider(machineId).notifier)
         .submit(draft);
 
-    if (!context.mounted || !completed) {
+    if (!context.mounted || !completed || !isCurrent()) {
       return;
     }
 

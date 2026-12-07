@@ -4,13 +4,18 @@ import 'package:flutter/services.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/result/app_result.dart';
 import '../../domain/repositories/apple_auth_repository.dart';
+import '../confirmed_deleted_accounts.dart';
 import '../mappers/firebase_auth_failure_mapper.dart';
 import '../sources/apple_auth_client.dart';
 
 final class AppleAuthRepositoryImpl implements AppleAuthRepository {
-  AppleAuthRepositoryImpl(this._client, {DateTime Function()? now})
-    : _now = now ?? DateTime.now;
+  AppleAuthRepositoryImpl(
+    this._client, {
+    DateTime Function()? now,
+    this.deletedAccounts,
+  }) : _now = now ?? DateTime.now;
 
+  final ConfirmedDeletedAccounts? deletedAccounts;
   final AppleAuthClient _client;
   final DateTime Function() _now;
   bool _busy = false;
@@ -35,7 +40,8 @@ final class AppleAuthRepositoryImpl implements AppleAuthRepository {
   @override
   Future<AppResult<bool>> signIn() => _run(() async {
     discardDeletionAuthorization();
-    if (_client.currentUid != null) {
+    final cachedUid = _client.currentUid;
+    if (cachedUid != null && deletedAccounts?.contains(cachedUid) != true) {
       return const AppResult.failure(
         ValidationFailure(
           field: 'appleSignIn',
@@ -44,7 +50,9 @@ final class AppleAuthRepositoryImpl implements AppleAuthRepository {
       );
     }
     await _client.signIn();
-    if (_client.currentUid == null) {
+    final uid = _client.currentUid;
+    if (uid == null ||
+        await deletedAccounts?.acceptVerifiedSignIn(uid) == false) {
       return const AppResult.failure(AuthenticationFailure());
     }
     return const AppResult.success(true);

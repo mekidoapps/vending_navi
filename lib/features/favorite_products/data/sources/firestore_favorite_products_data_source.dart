@@ -6,9 +6,13 @@ import 'favorite_products_data_source.dart';
 
 final class FirestoreFavoriteProductsDataSource
     implements FavoriteProductsDataSource {
-  const FirestoreFavoriteProductsDataSource(this._firestore);
+  const FirestoreFavoriteProductsDataSource(
+    this._firestore,
+    this._requireAccount,
+  );
 
   final FirebaseFirestore _firestore;
+  final void Function(String uid) _requireAccount;
 
   CollectionReference<Map<String, dynamic>> get _users =>
       _firestore.collection('users');
@@ -16,12 +20,14 @@ final class FirestoreFavoriteProductsDataSource
   @override
   Future<FavoriteProductsSnapshotDto> load({required String uid}) async {
     final normalizedUid = _validatedUid(uid);
+    _requireAccount(normalizedUid);
     final userReference = _users.doc(normalizedUid);
 
     final favoriteSnapshot = await userReference
         .collection('favorite_products')
         .orderBy('sortOrder')
         .get();
+    _requireAccount(normalizedUid);
 
     final records = <FavoriteProductRecordDto>[
       for (final document in favoriteSnapshot.docs)
@@ -32,11 +38,13 @@ final class FirestoreFavoriteProductsDataSource
     ];
 
     final userSnapshot = await userReference.get();
+    _requireAccount(normalizedUid);
     final userData = userSnapshot.data() ?? const <String, dynamic>{};
     final migrationSnapshot = await userReference
         .collection('migration_state')
         .doc('favorite_products')
         .get();
+    _requireAccount(normalizedUid);
 
     return FavoriteProductsSnapshotDto(
       records: List<FavoriteProductRecordDto>.unmodifiable(records),
@@ -52,6 +60,7 @@ final class FirestoreFavoriteProductsDataSource
     required int sortOrder,
   }) {
     final normalizedUid = _validatedUid(uid);
+    _requireAccount(normalizedUid);
     final normalizedProductId = _validatedProductId(productId);
     if (sortOrder < 0) {
       throw ArgumentError.value(
@@ -67,7 +76,9 @@ final class FirestoreFavoriteProductsDataSource
         .doc(normalizedProductId);
 
     return _firestore.runTransaction<void>((transaction) async {
+      _requireAccount(normalizedUid);
       final snapshot = await transaction.get(reference);
+      _requireAccount(normalizedUid);
       if (snapshot.exists) {
         return;
       }
@@ -83,6 +94,7 @@ final class FirestoreFavoriteProductsDataSource
   @override
   Future<void> remove({required String uid, required String productId}) {
     final normalizedUid = _validatedUid(uid);
+    _requireAccount(normalizedUid);
     final normalizedProductId = _validatedProductId(productId);
 
     return _users
@@ -98,6 +110,7 @@ final class FirestoreFavoriteProductsDataSource
     required List<String> productIds,
   }) async {
     final normalizedUid = _validatedUid(uid);
+    _requireAccount(normalizedUid);
     final normalizedIds = <String>[];
     final usedIds = <String>{};
 

@@ -205,11 +205,7 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
                     selectedProduct == null &&
                     selectedGenre == null)
                   const _OsmDenseAreaNotice(),
-                _LocationStatusOverlay(
-                  state: locationState,
-                  onRetry: _retryLocation,
-                  onOpenSettings: _openRelevantSettings,
-                ),
+
                 if (selectedProduct != null)
                   _ProductSearchResultStatusOverlay(
                     product: selectedProduct,
@@ -229,24 +225,35 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
                 else
                   _MapDataStatusOverlay(
                     state: machineState,
+                    osm: osmState,
                     onRetry: _retryMachines,
+                    onRetryOsm: () => _refreshOsm(),
                   ),
                 _SelectedMachineBubble(
                   machine: selectedMachineForBubble,
                   onDetailPressed: _openMachineDetail,
                 ),
-                if (!_isProductSearchPanelOpen &&
-                    _canShowSelectedSearchLabel(locationState))
-                  if (selectedProduct != null)
-                    _SelectedProductOverlay(
-                      product: selectedProduct,
+                _LocationStatusOverlay(
+                  state: locationState,
+                  onRetry: _retryLocation,
+                  onOpenSettings: _openRelevantSettings,
+                  searchLabel: switch ((
+                    _isProductSearchPanelOpen,
+                    selectedProduct,
+                    selectedGenre,
+                  )) {
+                    (false, final Product product, _) => V2SelectedProductLabel(
+                      product: product,
                       onClear: _clearSelectedProduct,
-                    )
-                  else if (selectedGenre != null)
-                    _SelectedGenreOverlay(
-                      genre: selectedGenre,
-                      onClear: _clearSelectedGenre,
                     ),
+                    (false, _, final ProductGenre genre) =>
+                      V2SelectedGenreLabel(
+                        genre: genre,
+                        onClear: _clearSelectedGenre,
+                      ),
+                    _ => null,
+                  },
+                ),
                 _ProductSearchPanelOverlay(
                   isOpen: _isProductSearchPanelOpen,
                   onClose: _closeProductSearchPanel,
@@ -786,11 +793,6 @@ class _V2HomeMapScreenState extends ConsumerState<V2HomeMapScreen> {
     ref.read(vendingMachineMapControllerProvider.notifier).clearSelection();
   }
 
-  static bool _canShowSelectedSearchLabel(CurrentLocationState state) {
-    return state.phase == CurrentLocationPhase.idle ||
-        state.phase == CurrentLocationPhase.ready;
-  }
-
   Future<void> _retryLocation() {
     return ref.read(currentLocationControllerProvider.notifier).retry();
   }
@@ -1080,42 +1082,6 @@ class _OsmDenseAreaNotice extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _SelectedProductOverlay extends StatelessWidget {
-  const _SelectedProductOverlay({required this.product, required this.onClear});
-
-  final Product product;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      minimum: const EdgeInsets.only(top: 112, left: V2Spacing.sm, right: 76),
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: V2SelectedProductLabel(product: product, onClear: onClear),
-      ),
-    );
-  }
-}
-
-class _SelectedGenreOverlay extends StatelessWidget {
-  const _SelectedGenreOverlay({required this.genre, required this.onClear});
-
-  final ProductGenre genre;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      minimum: const EdgeInsets.only(top: 112, left: V2Spacing.sm, right: 76),
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: V2SelectedGenreLabel(genre: genre, onClear: onClear),
       ),
     );
   }
@@ -1743,10 +1709,17 @@ class _ProductSearchResultStatusOverlay extends StatelessWidget {
 }
 
 class _MapDataStatusOverlay extends StatelessWidget {
-  const _MapDataStatusOverlay({required this.state, required this.onRetry});
+  const _MapDataStatusOverlay({
+    required this.state,
+    required this.osm,
+    required this.onRetry,
+    required this.onRetryOsm,
+  });
 
   final VendingMachineMapState state;
+  final OsmMapState osm;
   final VoidCallback onRetry;
+  final VoidCallback onRetryOsm;
 
   @override
   Widget build(BuildContext context) {
@@ -1769,11 +1742,25 @@ class _MapDataStatusOverlay extends StatelessWidget {
       );
     }
 
-    if (state.isEmpty) {
+    if (osm.error) {
+      return _MapDataCard(
+        key: const Key('mapOsmError'),
+        icon: Icons.cloud_off_rounded,
+        message: 'OpenStreetMapの設置情報を読み込めませんでした',
+        actionLabel: '再試行',
+        onAction: onRetryOsm,
+      );
+    }
+
+    if (state.isEmpty &&
+        !osm.loading &&
+        osm.result.points.isEmpty &&
+        osm.result.cells.isEmpty &&
+        !osm.result.dense) {
       return const _MapDataCard(
         key: Key('mapMachineEmpty'),
         icon: Icons.location_off_outlined,
-        message: 'この範囲で表示できる自販機情報が見つかりませんでした。地図を動かしてお試しください。',
+        message: 'この範囲に利用者が登録した自販機はありません。地図を動かしてお試しください。',
       );
     }
 
@@ -1856,33 +1843,54 @@ class _LocationStatusOverlay extends StatelessWidget {
     required this.state,
     required this.onRetry,
     required this.onOpenSettings,
+    required this.searchLabel,
   });
 
   final CurrentLocationState state;
   final VoidCallback onRetry;
   final VoidCallback onOpenSettings;
+  final Widget? searchLabel;
 
   @override
   Widget build(BuildContext context) {
     final content = _contentFor(state);
-    if (content == null) {
-      return const SizedBox.shrink();
-    }
+    if (content == null && searchLabel == null) return const SizedBox.shrink();
 
     return SafeArea(
-      minimum: const EdgeInsets.only(
-        top: 112,
-        left: V2Spacing.md,
-        right: V2Spacing.md,
-      ),
+      minimum: const EdgeInsets.only(top: 112),
       child: Align(
         alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: _LocationStatusCard(
-            content: content,
-            onRetry: onRetry,
-            onOpenSettings: onOpenSettings,
+        child: SingleChildScrollView(
+          hitTestBehavior: HitTestBehavior.deferToChild,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (searchLabel != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(
+                      left: V2Spacing.sm,
+                      right: 76,
+                    ),
+                    child: searchLabel,
+                  ),
+                ),
+              if (searchLabel != null && content != null)
+                const SizedBox(height: V2Spacing.xs),
+              if (content != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: V2Spacing.md),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: _LocationStatusCard(
+                      content: content,
+                      onRetry: onRetry,
+                      onOpenSettings: onOpenSettings,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),

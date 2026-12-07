@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/auth/application/providers/account_session_scope.dart';
 import '../../features/auth/presentation/v2_email_auth_screen.dart';
 import '../../features/home_map/application/vending_machine_map_controller.dart';
 import '../../features/home_map/presentation/v2_home_map_screen.dart';
@@ -76,6 +77,8 @@ GoRouter createAppRouter({
       GoRoute(
         name: AppRoute.legacyRoot.name,
         path: AppRoute.legacyRoot.path,
+        redirect: (_, _) =>
+            entryMode == AppEntryMode.v2 ? AppRoute.v2Foundation.path : null,
         builder: (BuildContext context, GoRouterState state) {
           return legacyBuilder?.call(context) ?? const StartupRouterScreen();
         },
@@ -580,12 +583,23 @@ GoRouter createAppRouter({
                     ref,
                     actionLabel: '自販機の登録',
                     action: () async {
-                      if (!await UgcTermsGate.ensure(context, ref)) return;
+                      if (!context.mounted) return;
+                      final scope = ref.read(
+                        accountSessionScopeProvider.notifier,
+                      );
+                      final owner = ref.read(accountSessionScopeProvider);
+                      if (!await UgcTermsGate.ensure(context, ref) ||
+                          !context.mounted ||
+                          !scope.isCurrent(owner)) {
+                        return;
+                      }
                       final registration = ref.read(
                         machineRegistrationControllerProvider.notifier,
                       );
                       final submitted = await registration.submit();
-                      if (!submitted || !context.mounted) {
+                      if (!submitted ||
+                          !context.mounted ||
+                          !scope.isCurrent(owner)) {
                         return;
                       }
 
@@ -596,8 +610,8 @@ GoRouter createAppRouter({
                         return;
                       }
 
-                      await _refreshRegistrationAffectedSearches(ref);
-                      if (!context.mounted) {
+                      await _refreshRegistrationAffectedSearches(ref, owner);
+                      if (!context.mounted || !scope.isCurrent(owner)) {
                         return;
                       }
 
@@ -611,6 +625,11 @@ GoRouter createAppRouter({
                       // Remove the registration stack before opening detail.
                       router.goNamed(AppRoute.v2Foundation.name);
                       WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (router.routerDelegate.navigatorKey.currentState ==
+                                null ||
+                            !scope.isCurrent(owner)) {
+                          return;
+                        }
                         router.pushNamed(
                           AppRoute.v2MachineDetail.name,
                           pathParameters: <String, String>{
@@ -633,7 +652,10 @@ GoRouter createAppRouter({
   );
 }
 
-Future<void> _refreshRegistrationAffectedSearches(WidgetRef ref) async {
+Future<void> _refreshRegistrationAffectedSearches(
+  WidgetRef ref,
+  AccountSessionIdentity owner,
+) async {
   final viewport = ref.read(vendingMachineMapControllerProvider).lastViewport;
   if (viewport == null) {
     return;
@@ -642,6 +664,10 @@ Future<void> _refreshRegistrationAffectedSearches(WidgetRef ref) async {
   await ref
       .read(vendingMachineMapControllerProvider.notifier)
       .loadViewport(viewport, force: true);
+  if (!ref.context.mounted ||
+      !ref.read(accountSessionScopeProvider.notifier).isCurrent(owner)) {
+    return;
+  }
 
   final selectedProduct = ref.read(productSearchSelectionControllerProvider);
   if (selectedProduct != null) {

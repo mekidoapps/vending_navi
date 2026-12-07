@@ -4,6 +4,8 @@ import 'package:geolocator/geolocator.dart';
 
 import '../../../app/theme/v2_radius.dart';
 import '../../../app/theme/v2_spacing.dart';
+import '../../auth/application/providers/account_session_scope.dart';
+import '../application/draft_session.dart';
 import '../application/machine_registration_controller.dart';
 import '../application/registration_photo_controller.dart';
 import '../application/registration_photo_state.dart';
@@ -34,6 +36,8 @@ class _V2RegistrationPhotoScreenState
         ref.read(registrationPhotoControllerProvider).isBusy) {
       return;
     }
+    final startedAsGuest = ref.read(accountSessionScopeProvider).uid == null;
+    final consentIsCurrent = captureDraftAction(ref);
     setState(() => _capturePending = true);
     try {
       var decisionMade = false;
@@ -74,15 +78,20 @@ class _V2RegistrationPhotoScreenState
           );
         },
       );
-      if (agreed != true || !mounted) return;
+      if (agreed != true || !mounted || !consentIsCurrent()) return;
+      bool Function()? captureIsCurrent;
       bool canContinue() =>
-          mounted && ModalRoute.of(context)?.isCurrent == true;
+          mounted &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          (captureIsCurrent?.call() ?? false);
       String? uploadId;
       await V2RegistrationAuthGate.run(
         context,
         ref,
         actionLabel: '写真からの自販機登録',
         action: () async {
+          if (!mounted || (!startedAsGuest && !consentIsCurrent())) return;
+          captureIsCurrent = captureDraftAction(ref);
           if (!canContinue()) return;
           uploadId = await ref
               .read(registrationPhotoControllerProvider.notifier)

@@ -2,20 +2,23 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../../../lib/core/errors/app_failure.dart';
-import '../../../../lib/core/result/app_result.dart';
-import '../../../../lib/features/machine_update/application/machine_photo_update_submit_controller.dart';
-import '../../../../lib/features/machine_update/application/machine_photo_update_submit_state.dart';
-import '../../../../lib/features/machine_update/application/providers/machine_photo_update_submit_providers.dart';
-import '../../../../lib/features/machine_update/application/providers/machine_product_update_providers.dart';
-import '../../../../lib/features/machine_update/domain/models/machine_photo_finalization_result.dart';
-import '../../../../lib/features/machine_update/domain/models/machine_product_update_draft.dart';
-import '../../../../lib/features/machine_update/domain/models/machine_product_update_operation.dart';
-import '../../../../lib/features/machine_update/domain/models/machine_product_update_result.dart';
-import '../../../../lib/features/machine_update/domain/repositories/machine_photo_finalization_repository.dart';
-import '../../../../lib/features/machine_update/domain/repositories/machine_product_update_repository.dart';
-import '../../../../lib/features/machine_update/domain/services/machine_product_update_request_id_generator.dart';
-import '../../../../lib/features/vending_machine/domain/value_objects/vending_machine_id.dart';
+import 'package:vending_app/core/errors/app_failure.dart';
+import 'package:vending_app/core/result/app_result.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
+import 'package:vending_app/features/machine_update/application/machine_photo_update_submit_controller.dart';
+import 'package:vending_app/features/machine_update/application/machine_photo_update_submit_state.dart';
+import 'package:vending_app/features/machine_update/application/providers/machine_photo_update_submit_providers.dart';
+import 'package:vending_app/features/machine_update/application/providers/machine_product_update_providers.dart';
+import 'package:vending_app/features/machine_update/domain/models/machine_photo_finalization_result.dart';
+import 'package:vending_app/features/machine_update/domain/models/machine_product_update_draft.dart';
+import 'package:vending_app/features/machine_update/domain/models/machine_product_update_operation.dart';
+import 'package:vending_app/features/machine_update/domain/models/machine_product_update_result.dart';
+import 'package:vending_app/features/machine_update/domain/repositories/machine_photo_finalization_repository.dart';
+import 'package:vending_app/features/machine_update/domain/repositories/machine_product_update_repository.dart';
+import 'package:vending_app/features/machine_update/domain/services/machine_product_update_request_id_generator.dart';
+import 'package:vending_app/features/vending_machine/domain/value_objects/vending_machine_id.dart';
+
+import '../../../support/session_test_auth.dart';
 
 void main() {
   const productRequestId = '11111111-1111-4111-8111-111111111111';
@@ -40,6 +43,7 @@ void main() {
       );
       final container = ProviderContainer(
         overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth()),
           machinePhotoFinalizationRepositoryProvider.overrideWithValue(photos),
         ],
       );
@@ -84,6 +88,7 @@ void main() {
 
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         machineProductUpdateRepositoryProvider.overrideWithValue(
           productRepository,
         ),
@@ -135,6 +140,7 @@ void main() {
 
       final container = ProviderContainer(
         overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth()),
           machineProductUpdateRepositoryProvider.overrideWithValue(
             productRepository,
           ),
@@ -192,6 +198,7 @@ void main() {
 
       final container = ProviderContainer(
         overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth()),
           machineProductUpdateRepositoryProvider.overrideWithValue(
             productRepository,
           ),
@@ -269,6 +276,7 @@ void main() {
 
       final container = ProviderContainer(
         overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth()),
           machineProductUpdateRepositoryProvider.overrideWithValue(
             productRepository,
           ),

@@ -1,19 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vending_app/core/result/app_result.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
+import 'package:vending_app/features/machine_update/application/machine_correction_controller.dart';
+import 'package:vending_app/features/machine_update/application/providers/machine_correction_providers.dart';
+import 'package:vending_app/features/machine_update/presentation/v2_machine_correction_screen.dart';
+import 'package:vending_app/features/product_master/domain/entities/manufacturer.dart';
+import 'package:vending_app/features/product_master/domain/value_objects/master_id.dart';
+import 'package:vending_app/features/vending_machine/application/models/vending_machine_detail_data.dart';
+import 'package:vending_app/features/vending_machine/application/providers/vending_machine_detail_providers.dart';
+import 'package:vending_app/features/vending_machine/domain/entities/vending_machine.dart';
+import 'package:vending_app/features/vending_machine/domain/entities/vending_machine_enums.dart';
+import 'package:vending_app/features/vending_machine/domain/value_objects/geo_coordinate.dart';
+import 'package:vending_app/features/vending_machine/domain/value_objects/vending_machine_id.dart';
 
-import '../../../../lib/core/result/app_result.dart';
-import '../../../../lib/features/machine_update/application/machine_correction_controller.dart';
-import '../../../../lib/features/machine_update/application/providers/machine_correction_providers.dart';
-import '../../../../lib/features/machine_update/presentation/v2_machine_correction_screen.dart';
-import '../../../../lib/features/product_master/domain/entities/manufacturer.dart';
-import '../../../../lib/features/product_master/domain/value_objects/master_id.dart';
-import '../../../../lib/features/vending_machine/application/models/vending_machine_detail_data.dart';
-import '../../../../lib/features/vending_machine/application/providers/vending_machine_detail_providers.dart';
-import '../../../../lib/features/vending_machine/domain/entities/vending_machine.dart';
-import '../../../../lib/features/vending_machine/domain/entities/vending_machine_enums.dart';
-import '../../../../lib/features/vending_machine/domain/value_objects/geo_coordinate.dart';
-import '../../../../lib/features/vending_machine/domain/value_objects/vending_machine_id.dart';
+import '../../../support/session_test_auth.dart';
 
 void main() {
   testWidgets('current basic information is shown initially', (tester) async {
@@ -55,7 +57,6 @@ void main() {
     final locationText = tester.widget<Text>(locationFinder);
 
     expect(locationText.data, '35.68124, 139.76712');
-
   });
 
   testWidgets('changing only name creates only a name correction', (
@@ -229,6 +230,7 @@ ProviderContainer _container() {
 
   return ProviderContainer(
     overrides: [
+      authRepositoryProvider.overrideWithValue(SessionTestAuth()),
       vendingMachineDetailProvider.overrideWith((ref, machineId) async {
         return AppResult<VendingMachineDetailData>.success(detail);
       }),

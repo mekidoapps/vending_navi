@@ -4,9 +4,10 @@ import '../dtos/user_profile_dto.dart';
 import 'user_profile_data_source.dart';
 
 final class FirestoreUserProfileDataSource implements UserProfileDataSource {
-  const FirestoreUserProfileDataSource(this._firestore);
+  const FirestoreUserProfileDataSource(this._firestore, this._requireAccount);
 
   final FirebaseFirestore _firestore;
+  final void Function(String uid) _requireAccount;
 
   CollectionReference<Map<String, dynamic>> get _users =>
       _firestore.collection('users');
@@ -14,10 +15,13 @@ final class FirestoreUserProfileDataSource implements UserProfileDataSource {
   @override
   Future<UserProfileDto> getOrCreateProfile({required String uid}) {
     final normalizedUid = _validatedUid(uid);
+    _requireAccount(normalizedUid);
 
     return _firestore.runTransaction<UserProfileDto>((transaction) async {
+      _requireAccount(normalizedUid);
       final reference = _users.doc(normalizedUid);
       final snapshot = await transaction.get(reference);
+      _requireAccount(normalizedUid);
 
       if (snapshot.exists) {
         return UserProfileDto.fromFirestore(
@@ -45,11 +49,14 @@ final class FirestoreUserProfileDataSource implements UserProfileDataSource {
     required String? displayName,
   }) {
     final normalizedUid = _validatedUid(uid);
+    _requireAccount(normalizedUid);
     final normalizedDisplayName = _normalizedOptional(displayName);
 
     return _firestore.runTransaction<UserProfileDto>((transaction) async {
+      _requireAccount(normalizedUid);
       final reference = _users.doc(normalizedUid);
       final snapshot = await transaction.get(reference);
+      _requireAccount(normalizedUid);
 
       final payload = <String, dynamic>{
         'updatedAt': FieldValue.serverTimestamp(),

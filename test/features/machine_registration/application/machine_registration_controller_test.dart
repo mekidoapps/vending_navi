@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vending_app/core/result/app_result.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
 import 'package:vending_app/features/machine_registration/application/machine_registration_controller.dart';
 import 'package:vending_app/features/machine_registration/application/machine_registration_state.dart';
 import 'package:vending_app/features/machine_registration/application/providers/machine_registration_providers.dart';
@@ -14,11 +15,14 @@ import 'package:vending_app/features/product_master/domain/value_objects/master_
 import 'package:vending_app/features/vending_machine/domain/value_objects/geo_coordinate.dart';
 import 'package:vending_app/features/vending_machine/domain/value_objects/vending_machine_id.dart';
 
+import '../../../support/session_test_auth.dart';
+
 void main() {
   test('位置→方法→メーカー→submitでdraftを保持して完了する', () async {
     final repository = _FakeRepository();
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         machineRegistrationRepositoryProvider.overrideWithValue(repository),
         registrationRequestIdGeneratorProvider.overrideWithValue(
           RegistrationRequestIdGenerator(random: Random(7)),
@@ -61,6 +65,7 @@ void main() {
     final repository = _FakeRepository();
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         machineRegistrationRepositoryProvider.overrideWithValue(repository),
         registrationRequestIdGeneratorProvider.overrideWithValue(
           RegistrationRequestIdGenerator(random: Random(11)),
@@ -87,6 +92,7 @@ void main() {
     final repository = _FakeRepository();
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         machineRegistrationRepositoryProvider.overrideWithValue(repository),
         registrationRequestIdGeneratorProvider.overrideWithValue(
           RegistrationRequestIdGenerator(random: Random(13)),
@@ -146,6 +152,7 @@ void main() {
   test('resetすると新しいrequestIdになる', () {
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         machineRegistrationRepositoryProvider.overrideWithValue(
           _FakeRepository(),
         ),

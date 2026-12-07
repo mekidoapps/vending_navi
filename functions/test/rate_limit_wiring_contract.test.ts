@@ -44,7 +44,8 @@ test("content block mode uses the same protected callable policy as block action
   assert.match(block, /enforceAppCheck:\s*enforceAppCheckForRuntime/);
   assert.match(block, /request\.auth === undefined/);
   assert.match(block, /"resolveContentBlockMode"/);
-  assert.match(block, /resolveContentBlockModeForUser\(adminFirestore\(\), request\.data\)/);
+  assert.match(block, /const payload = accountBoundInput\(request\.data, request\.auth\.uid\);\s*await enforceOperationRateLimit\(/);
+  assert.match(block, /resolveContentBlockModeForUser\(adminFirestore\(\), payload\)/);
   assert.doesNotMatch(block, /assertUgcTermsAccepted\(/);
 });
 

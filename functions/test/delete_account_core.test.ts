@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import {accountBoundInput} from "../src/account_bound_input";
+
 import {
   DELETE_ACCOUNT_CONFIRMATION,
   RECENT_AUTH_MAX_AGE_SECONDS,
@@ -24,6 +26,22 @@ test(
     );
   },
 );
+
+test("bound account deletion accepts the confirmed user and still rejects unknown fields", () => {
+  const data = {confirmation: DELETE_ACCOUNT_CONFIRMATION, expectedUid: "confirmed-user"};
+  assert.deepEqual(parseDeleteAccountInput(accountBoundInput(data, "confirmed-user")),
+    {confirmation: DELETE_ACCOUNT_CONFIRMATION});
+  assert.throws(() => parseDeleteAccountInput(accountBoundInput({...data, anotherField: true}, "confirmed-user")),
+    DeleteAccountValidationError);
+});
+
+test("bound deletion rejects another caller and explicitly empty or invalid UID values", () => {
+  for (const expectedUid of ["confirmed-user", " current-user ", "", "   ", null, false, 12, {}, [], "a".repeat(129)]) {
+    assert.throws(() => parseDeleteAccountInput(accountBoundInput({
+      confirmation: DELETE_ACCOUNT_CONFIRMATION, expectedUid,
+    }, "current-user")), {code: "failed-precondition", details: {appCode: "account-session-changed"}});
+  }
+});
 
 test(
   "missing account deletion confirmation is rejected",

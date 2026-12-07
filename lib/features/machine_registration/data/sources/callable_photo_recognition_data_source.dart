@@ -1,4 +1,4 @@
-import 'package:cloud_functions/cloud_functions.dart';
+import '../../../auth/application/providers/account_bound_functions.dart';
 
 import 'photo_recognition_data_source.dart';
 
@@ -8,18 +8,20 @@ final class CallablePhotoRecognitionDataSource
 
   static const String functionName = 'recognizeVendingMachinePhoto';
 
-  final FirebaseFunctions _functions;
+  final AccountBoundFunctions _functions;
 
   @override
   Future<Map<String, Object?>> recognize({
     required String recognitionRequestId,
     required String uploadId,
   }) async {
-    final callable = _functions.httpsCallable(functionName);
-    final response = await callable.call<Object?>(<String, Object?>{
-      'recognitionRequestId': recognitionRequestId,
-      'uploadId': uploadId,
-    });
+    final response = await _functions.call<Object?>(
+      functionName,
+      <String, Object?>{
+        'recognitionRequestId': recognitionRequestId,
+        'uploadId': uploadId,
+      },
+    );
 
     final data = response.data;
     if (data is! Map) {

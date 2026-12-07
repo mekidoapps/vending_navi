@@ -7,6 +7,7 @@ import '../../domain/repositories/photo_recognition_repository.dart';
 import '../../domain/services/recognition_request_id_generator.dart';
 
 import '../../../../core/firebase/firebase_providers.dart';
+import '../../../auth/application/providers/account_bound_functions.dart';
 import '../../data/repositories/machine_registration_repository_impl.dart';
 import '../../data/services/image_registration_photo_normalizer.dart';
 import '../../data/sources/firebase_temporary_registration_photo_uploader.dart';
@@ -23,7 +24,7 @@ import '../../domain/services/registration_request_id_generator.dart';
 final machineRegistrationDataSourceProvider =
     Provider<MachineRegistrationDataSource>(
       (ref) => CallableMachineRegistrationDataSource(
-        ref.watch(cloudFunctionsProvider),
+        ref.watch(accountBoundFunctionsProvider),
       ),
       name: 'machineRegistrationDataSourceProvider',
     );
@@ -69,8 +70,9 @@ final photoUploadIdGeneratorProvider = Provider<PhotoUploadIdGenerator>(
 );
 
 final photoRecognitionDataSourceProvider = Provider<PhotoRecognitionDataSource>(
-  (ref) =>
-      CallablePhotoRecognitionDataSource(ref.watch(cloudFunctionsProvider)),
+  (ref) => CallablePhotoRecognitionDataSource(
+    ref.watch(accountBoundFunctionsProvider),
+  ),
   name: 'photoRecognitionDataSourceProvider',
 );
 

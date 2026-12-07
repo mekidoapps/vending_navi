@@ -176,3 +176,17 @@ test("restricted and suspended accounts receive the same block and photo attribu
     assert.equal("uploadedBy" in db.data.get("vending_machine_private/machine-a/photos/photo-a")!, false);
   }
 });
+
+
+test("deletion uses the exact authenticated UID for Firestore, Storage and Auth", async () => {
+  const events: string[] = [];
+  const db = fixture(events);
+  const exactUid = " " + deletingUid + " ";
+  seed(db, "users/" + exactUid, {active: true});
+  await deleteAccountForUser(asFirestore(db), auth(events) as never, bucket(events), exactUid);
+  assert.equal(db.data.has("users/" + exactUid), false);
+  assert.equal(db.data.has("users/" + deletingUid), true);
+  assert.ok(events.includes("storage:delete:machine_uploads/" + exactUid + "/"));
+  assert.ok(events.includes("auth:delete:" + exactUid));
+  assert.ok(!events.includes("auth:delete:" + deletingUid));
+});

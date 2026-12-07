@@ -10,11 +10,15 @@ final class AccountDeletionRepositoryImpl implements AccountDeletionRepository {
   final AccountDeletionDataSource _source;
 
   @override
-  Future<AppResult<bool>> deleteAccount() async {
+  Future<AppResult<bool>> deleteAccount({required String expectedUid}) async {
     try {
-      final response = await _source.deleteAccount();
+      final response = await _source.deleteAccount(expectedUid: expectedUid);
 
-      if (response['deleted'] != true) {
+      final summary = response['summary'];
+      if (response['deleted'] != true ||
+          summary is! Map ||
+          summary['authenticationDeleted'] != true ||
+          summary['temporaryStorageDeleted'] != true) {
         return const AppResult<bool>.failure(
           ValidationFailure(
             field: 'accountDeletion',

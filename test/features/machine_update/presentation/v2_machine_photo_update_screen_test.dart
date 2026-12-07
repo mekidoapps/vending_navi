@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../../../lib/features/machine_registration/application/providers/machine_registration_providers.dart';
-import '../../../../lib/features/machine_registration/domain/services/registration_photo_capture_source.dart';
-import '../../../../lib/features/machine_update/presentation/v2_machine_photo_update_screen.dart';
-import '../../../../lib/features/vending_machine/domain/value_objects/vending_machine_id.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
+import 'package:vending_app/features/machine_registration/application/providers/machine_registration_providers.dart';
+import 'package:vending_app/features/machine_registration/domain/services/registration_photo_capture_source.dart';
+import 'package:vending_app/features/machine_update/presentation/v2_machine_photo_update_screen.dart';
+import 'package:vending_app/features/vending_machine/domain/value_objects/vending_machine_id.dart';
+
+import '../../../support/session_test_auth.dart';
 
 void main() {
   testWidgets('写真更新画面はAIが自動確定しないことを表示する', (tester) async {
@@ -15,6 +18,9 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth()),
+        ],
         child: MaterialApp(
           home: V2MachinePhotoUpdateScreen(machineId: machineId),
         ),
@@ -83,6 +89,17 @@ void main() {
     expect(camera.calls, 1);
   });
 
+  testWidgets('Aの同意ダイアログをBで確定してもカメラを開かない', (tester) async {
+    final auth = SessionTestAuth('A');
+    addTearDown(auth.close);
+    final camera = _CountingCamera();
+    await _openCaptureConsent(tester, camera, auth: auth);
+    auth.switchTo('B');
+    await tester.tap(find.byKey(const Key('machinePhotoUpdateConsentAgree')));
+    await tester.pumpAndSettle();
+    expect(camera.calls, 0);
+  });
+
   testWidgets('explicit consent starts the camera once', (tester) async {
     final camera = _CountingCamera();
     await _openCaptureConsent(tester, camera);
@@ -103,11 +120,13 @@ Future<void> _openCaptureConsent(
   WidgetTester tester,
   _CountingCamera camera, {
   Widget? home,
+  SessionTestAuth? auth,
 }) async {
   final machineId = VendingMachineId.tryParse('machine-test-001')!;
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        authRepositoryProvider.overrideWithValue(auth ?? SessionTestAuth()),
         registrationPhotoCaptureSourceProvider.overrideWithValue(camera),
       ],
       child: MaterialApp(

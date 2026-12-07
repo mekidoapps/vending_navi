@@ -5,6 +5,7 @@ import '../../../../core/errors/app_failure.dart';
 import '../../../../core/result/app_result.dart';
 import '../../domain/entities/google_sign_in_outcome.dart';
 import '../../domain/repositories/google_auth_repository.dart';
+import '../confirmed_deleted_accounts.dart';
 import '../mappers/auth_user_mapper.dart';
 import '../mappers/firebase_auth_failure_mapper.dart';
 import '../mappers/google_sign_in_failure_mapper.dart';
@@ -15,9 +16,11 @@ final class GoogleAuthRepositoryImpl implements GoogleAuthRepository {
   const GoogleAuthRepositoryImpl({
     required GoogleSignInClient googleSignInClient,
     required GoogleFirebaseAuthClient firebaseAuthClient,
+    this.deletedAccounts,
   }) : _googleSignInClient = googleSignInClient,
        _firebaseAuthClient = firebaseAuthClient;
 
+  final ConfirmedDeletedAccounts? deletedAccounts;
   final GoogleSignInClient _googleSignInClient;
   final GoogleFirebaseAuthClient _firebaseAuthClient;
 
@@ -33,6 +36,9 @@ final class GoogleAuthRepositoryImpl implements GoogleAuthRepository {
       }
 
       final user = await _firebaseAuthClient.signInWithTokens(tokens);
+      if (await deletedAccounts?.acceptVerifiedSignIn(user.uid) == false) {
+        return const AppResult.failure(AuthenticationFailure());
+      }
 
       return AppResult<GoogleSignInOutcome>.success(
         GoogleSignInCompleted(AuthUserMapper.toSession(user)),

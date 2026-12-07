@@ -354,7 +354,7 @@ final class _FakeAccountDeletionRepository
   int callCount = 0;
 
   @override
-  Future<AppResult<bool>> deleteAccount() async {
+  Future<AppResult<bool>> deleteAccount({required String expectedUid}) async {
     callCount += 1;
     return result;
   }

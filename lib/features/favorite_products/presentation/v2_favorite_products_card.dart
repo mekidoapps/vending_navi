@@ -5,6 +5,7 @@ import '../../../shared/widgets/beverage_art.dart';
 import '../../../app/theme/v2_radius.dart';
 import '../../../app/theme/v2_color_tokens.dart';
 import '../../../app/theme/v2_spacing.dart';
+import '../../auth/application/providers/account_session_scope.dart';
 import '../../product_master/domain/entities/product.dart';
 import '../application/favorite_products_controller.dart';
 import 'v2_favorite_product_picker.dart';
@@ -104,6 +105,7 @@ class V2FavoriteProductsCard extends ConsumerWidget {
   }
 
   Future<void> _addProduct(BuildContext context, WidgetRef ref) async {
+    final owner = ref.read(accountSessionScopeProvider);
     final state = ref.read(favoriteProductsControllerProvider);
 
     final product = await V2FavoriteProductPicker.show(
@@ -113,7 +115,9 @@ class V2FavoriteProductsCard extends ConsumerWidget {
       },
     );
 
-    if (product == null || !context.mounted) {
+    if (product == null ||
+        !context.mounted ||
+        !ref.read(accountSessionScopeProvider.notifier).isCurrent(owner)) {
       return;
     }
 
@@ -135,6 +139,7 @@ class V2FavoriteProductsCard extends ConsumerWidget {
     WidgetRef ref,
     Product product,
   ) async {
+    final owner = ref.read(accountSessionScopeProvider);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -156,7 +161,9 @@ class V2FavoriteProductsCard extends ConsumerWidget {
       },
     );
 
-    if (confirmed != true || !context.mounted) {
+    if (confirmed != true ||
+        !context.mounted ||
+        !ref.read(accountSessionScopeProvider.notifier).isCurrent(owner)) {
       return;
     }
 

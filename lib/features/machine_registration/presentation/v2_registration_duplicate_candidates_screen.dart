@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme/v2_radius.dart';
 import '../../../app/theme/v2_spacing.dart';
 import '../../vending_machine/domain/entities/vending_machine.dart';
+import '../application/draft_session.dart';
 import '../application/registration_duplicate_candidates_controller.dart';
 import '../application/registration_duplicate_candidates_state.dart';
 import '../domain/models/registration_duplicate_candidate.dart';
@@ -35,8 +36,9 @@ class _V2RegistrationDuplicateCandidatesScreenState
   @override
   void initState() {
     super.initState();
+    final isCurrent = captureDraftAction(ref);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
+      if (isCurrent()) {
         ref
             .read(registrationDuplicateCandidatesControllerProvider.notifier)
             .load();
@@ -50,8 +52,9 @@ class _V2RegistrationDuplicateCandidatesScreenState
 
     if (state.isEmpty && !_continuedAutomatically) {
       _continuedAutomatically = true;
+      final isCurrent = captureDraftAction(ref);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) {
+        if (!isCurrent()) {
           return;
         }
         _continueWithNewMachine();

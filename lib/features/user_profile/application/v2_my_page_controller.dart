@@ -1,10 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_failure.dart';
+import '../../../core/result/app_result.dart';
 import '../../auth/application/providers/auth_providers.dart';
+import '../../auth/application/providers/account_session_scope.dart';
 import '../../auth/application/providers/google_auth_providers.dart';
 import '../../auth/application/providers/apple_auth_providers.dart';
 import '../../auth/domain/entities/auth_session.dart';
+import '../domain/entities/user_profile.dart';
 import 'providers/user_profile_providers.dart';
 import 'v2_my_page_state.dart';
 
@@ -17,6 +20,35 @@ final v2MyPageControllerProvider =
 final class V2MyPageController extends Notifier<V2MyPageState> {
   static const int maxDisplayNameLength = 30;
   bool _accountOperationInFlight = false;
+  // A profile read may create a missing Firestore document. Finish this
+  // device's submitted transactions before asking the server to delete A.
+  final _profileRequests = <String, Set<Future<AppResult<UserProfile>>>>{};
+
+  Future<AppResult<UserProfile>> _trackProfileRequest(
+    String uid,
+    Future<AppResult<UserProfile>> request,
+  ) async {
+    final pending = _profileRequests.putIfAbsent(uid, () => {});
+    pending.add(request);
+    try {
+      return await request;
+    } finally {
+      pending.remove(request);
+      if (pending.isEmpty) _profileRequests.remove(uid);
+    }
+  }
+
+  bool _isCurrent(AccountSessionIdentity identity) =>
+      ref.mounted &&
+      ref.read(accountSessionScopeProvider.notifier).isCurrent(identity);
+
+  void _followCurrentSession() {
+    if (!ref.mounted) return;
+    final session = ref.read(authRepositoryProvider).currentSession;
+    if (state.user?.uid != session.userOrNull?.uid) {
+      state = V2MyPageState.initial(session);
+    }
+  }
 
   Future<bool> _runAccountOperation(Future<bool> Function() operation) async {
     if (_accountOperationInFlight) return false;
@@ -47,8 +79,13 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
   }
 
   Future<bool> _reauthenticateWithAppleForDeletion() async {
+    final identity = ref.read(accountSessionScopeProvider);
     final auth = ref.read(authRepositoryProvider);
     final session = auth.currentSession;
+    if (!_isCurrent(identity)) {
+      _followCurrentSession();
+      return false;
+    }
     final uid = session.userOrNull?.uid;
     if (uid == null || !session.userOrNull!.hasProvider('apple.com')) {
       return false;
@@ -66,21 +103,20 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
         .read(appleAuthRepositoryProvider)
         .reauthenticateForDeletion();
     if (!ref.mounted) return false;
-    final sameUser = auth.currentSession.userOrNull?.uid == uid;
-    if (!sameUser) {
+    if (!_isCurrent(identity)) {
       ref.read(appleAuthRepositoryProvider).discardDeletionAuthorization();
+      _followCurrentSession();
+      return false;
     }
     state = V2MyPageState(
       session: auth.currentSession,
-      profile: sameUser ? state.profile : null,
-      failure: sameUser ? result.failureOrNull : const AuthenticationFailure(),
+      profile: state.profile,
+      failure: result.failureOrNull,
       isLoading: false,
       isSavingDisplayName: false,
       isSigningOut: false,
     );
-    return sameUser &&
-        result.failureOrNull == null &&
-        result.valueOrNull == true;
+    return result.failureOrNull == null && result.valueOrNull == true;
   }
 
   @override
@@ -98,7 +134,7 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
     final currentUserId = state.user?.uid;
     final nextUserId = session.userOrNull?.uid;
 
-    if (!session.isAuthenticated || currentUserId != nextUserId) {
+    if (currentUserId != nextUserId) {
       state = V2MyPageState.initial(session);
       return;
     }
@@ -117,6 +153,7 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
 
   Future<void> refresh() async {
     if (_accountOperationInFlight) return;
+    final identity = ref.read(accountSessionScopeProvider);
     final authRepository = ref.read(authRepositoryProvider);
     final session = authRepository.currentSession;
 
@@ -139,16 +176,20 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
       isSigningOut: false,
     );
 
-    final result = await ref
-        .read(userProfileRepositoryProvider)
-        .getOrCreateProfile(uid: user.uid);
-
-    final latestSession = authRepository.currentSession;
-    if (!latestSession.isAuthenticated ||
-        latestSession.userOrNull?.uid != user.uid) {
-      state = V2MyPageState.initial(latestSession);
+    if (!_isCurrent(identity)) {
+      _followCurrentSession();
       return;
     }
+    final result = await _trackProfileRequest(
+      user.uid,
+      ref.read(userProfileRepositoryProvider).getOrCreateProfile(uid: user.uid),
+    );
+
+    if (!_isCurrent(identity) || _accountOperationInFlight) {
+      _followCurrentSession();
+      return;
+    }
+    final latestSession = authRepository.currentSession;
 
     final failure = result.failureOrNull;
     if (failure != null) {
@@ -174,8 +215,14 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
   }
 
   Future<bool> saveDisplayName(String rawDisplayName) async {
+    if (_accountOperationInFlight || state.isSavingDisplayName) return false;
+    final identity = ref.read(accountSessionScopeProvider);
     final authRepository = ref.read(authRepositoryProvider);
     final session = authRepository.currentSession;
+    if (!_isCurrent(identity)) {
+      _followCurrentSession();
+      return false;
+    }
 
     if (!session.isAuthenticated) {
       state = V2MyPageState(
@@ -216,13 +263,21 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
       isSigningOut: false,
     );
 
-    final result = await ref
-        .read(userProfileRepositoryProvider)
-        .saveDisplayName(
-          uid: session.userOrNull!.uid,
-          displayName: normalized.isEmpty ? null : normalized,
-        );
+    final uid = session.userOrNull!.uid;
+    final result = await _trackProfileRequest(
+      uid,
+      ref
+          .read(userProfileRepositoryProvider)
+          .saveDisplayName(
+            uid: uid,
+            displayName: normalized.isEmpty ? null : normalized,
+          ),
+    );
 
+    if (!_isCurrent(identity) || _accountOperationInFlight) {
+      _followCurrentSession();
+      return false;
+    }
     final failure = result.failureOrNull;
     if (failure != null) {
       state = V2MyPageState(
@@ -248,8 +303,13 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
   }
 
   Future<bool> _reauthenticateWithPasswordForDeletion(String password) async {
+    final identity = ref.read(accountSessionScopeProvider);
     final authRepository = ref.read(authRepositoryProvider);
     final session = authRepository.currentSession;
+    if (!_isCurrent(identity)) {
+      _followCurrentSession();
+      return false;
+    }
 
     if (!session.isAuthenticated) {
       state = V2MyPageState(
@@ -307,6 +367,11 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
       password: password,
     );
 
+    if (!_isCurrent(identity)) {
+      _followCurrentSession();
+      return false;
+    }
+
     final failure = result.failureOrNull;
 
     state = V2MyPageState(
@@ -323,8 +388,13 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
   }
 
   Future<bool> _reauthenticateWithGoogleForDeletion() async {
+    final identity = ref.read(accountSessionScopeProvider);
     final authRepository = ref.read(authRepositoryProvider);
     final session = authRepository.currentSession;
+    if (!_isCurrent(identity)) {
+      _followCurrentSession();
+      return false;
+    }
 
     if (!session.isAuthenticated) {
       state = V2MyPageState(
@@ -367,6 +437,11 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
         .read(googleAuthRepositoryProvider)
         .reauthenticate();
 
+    if (!_isCurrent(identity)) {
+      _followCurrentSession();
+      return false;
+    }
+
     final failure = result.failureOrNull;
     final completed = failure == null && result.valueOrNull == true;
 
@@ -384,8 +459,13 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
   }
 
   Future<bool> _deleteAccount({String? expectedUid}) async {
+    final identity = ref.read(accountSessionScopeProvider);
     final authRepository = ref.read(authRepositoryProvider);
     final session = authRepository.currentSession;
+    if (!_isCurrent(identity)) {
+      _followCurrentSession();
+      return false;
+    }
 
     if (!session.isAuthenticated ||
         (expectedUid != null && session.userOrNull?.uid != expectedUid)) {
@@ -411,6 +491,35 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
     );
 
     final uid = session.userOrNull!.uid;
+    final outstanding = _profileRequests[uid];
+    if (outstanding != null) {
+      await Future.wait(outstanding.toList());
+      if (!_isCurrent(identity)) {
+        _followCurrentSession();
+        return false;
+      }
+    }
+    final deletedAccounts = ref.read(confirmedDeletedAccountsProvider);
+    final prepared = await deletedAccounts.prepare(uid);
+    if (!_isCurrent(identity)) {
+      if (prepared) await deletedAccounts.clearPending(uid);
+      _followCurrentSession();
+      return false;
+    }
+    if (!prepared) {
+      state = V2MyPageState(
+        session: session,
+        profile: state.profile,
+        failure: const ValidationFailure(
+          field: 'accountDeletion',
+          userMessage: '端末に退会処理を保存できませんでした。空き容量を確認し、もう一度お試しください。',
+        ),
+        isLoading: false,
+        isSavingDisplayName: false,
+        isSigningOut: false,
+      );
+      return false;
+    }
     final usesApple = session.userOrNull!.hasProvider('apple.com');
     if (usesApple) {
       // Revoke only after the final confirmation. A failed or consumed code
@@ -418,10 +527,17 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
       final revocation = await ref
           .read(appleAuthRepositoryProvider)
           .revokeForDeletion();
-      if (!ref.mounted) return false;
-      if (revocation.failureOrNull != null ||
-          revocation.valueOrNull != true ||
-          authRepository.currentSession.userOrNull?.uid != uid) {
+      if (!_isCurrent(identity)) {
+        await deletedAccounts.clearPending(uid);
+        _followCurrentSession();
+        return false;
+      }
+      if (revocation.failureOrNull != null || revocation.valueOrNull != true) {
+        await deletedAccounts.clearPending(uid);
+        if (!_isCurrent(identity)) {
+          _followCurrentSession();
+          return false;
+        }
         state = V2MyPageState(
           session: authRepository.currentSession,
           profile: state.profile,
@@ -433,23 +549,28 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
         return false;
       }
     }
-    if (authRepository.currentSession.userOrNull?.uid != uid) return false;
-
-    final result = await ref
-        .read(accountDeletionRepositoryProvider)
-        .deleteAccount();
-
-    if (!ref.mounted) return false;
-    final sessionAfterDeletion = authRepository.currentSession;
-    final userAfterDeletion = sessionAfterDeletion.userOrNull;
-    if (userAfterDeletion != null && userAfterDeletion.uid != uid) {
-      state = V2MyPageState.initial(sessionAfterDeletion);
+    if (!_isCurrent(identity)) {
+      await deletedAccounts.clearPending(uid);
+      _followCurrentSession();
       return false;
     }
 
-    final failure = result.failureOrNull;
+    final result = await ref
+        .read(accountDeletionRepositoryProvider)
+        .deleteAccount(expectedUid: uid);
 
+    final sessionAfterDeletion = authRepository.currentSession;
+    final userAfterDeletion = sessionAfterDeletion.userOrNull;
+    final failure = result.failureOrNull;
     if (failure != null || result.valueOrNull != true) {
+      // An interrupted callable can finish on the server after the client
+      // receives an error. Preserve pending recovery without claiming success.
+      if (!ref.mounted) return false;
+      if (authRepository.currentSession.isAuthenticated &&
+          !_isCurrent(identity)) {
+        _followCurrentSession();
+        return false;
+      }
       state = V2MyPageState(
         session: authRepository.currentSession,
         profile: sessionAfterDeletion.isAuthenticated ? state.profile : null,
@@ -474,39 +595,53 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
       return false;
     }
 
-    // Server-side Auth deletion is already complete.
-    // Clear the local Firebase Auth session as well.
-    if (userAfterDeletion != null) {
-      await authRepository.signOut();
-      if (!ref.mounted) return false;
+    // Record the acknowledged UID even if the screen went away or B signed in.
+    // Start cleanup only for A, without yielding between the check and invocation.
+    final shouldSignOut = userAfterDeletion?.uid == uid;
+    final persisted = deletedAccounts.record(uid);
+    final cleanup = shouldSignOut ? authRepository.signOut() : null;
+    var durable = await persisted;
+    var cleanupFailed = false;
+    if (!durable) {
+      cleanupFailed = (await cleanup)?.isFailure ?? false;
+      durable = await deletedAccounts.record(uid);
     }
-    final finalSession = authRepository.currentSession;
-    if (finalSession.isAuthenticated) {
-      state = V2MyPageState(
-        session: finalSession,
+    if (!ref.mounted) return false;
+    final current = authRepository.currentSession;
+    if (current.userOrNull != null && current.userOrNull!.uid != uid) {
+      _followCurrentSession();
+      return false;
+    }
+
+    if (!durable && cleanupFailed) {
+      state = const V2MyPageState(
+        session: GuestAuthSession(),
         profile: null,
-        failure: finalSession.userOrNull?.uid == uid
-            ? const ValidationFailure(
-                field: 'accountDeletion',
-                userMessage:
-                    'アカウントは削除されましたが、端末のログアウトが完了しませんでした。アプリを開き直してください。',
-              )
-            : null,
+        failure: ValidationFailure(
+          field: 'accountDeletionCleanup',
+          userMessage:
+              'サーバーでアカウントを削除しました。端末のログアウト処理を完了できませんでした。'
+              '空き容量を確認してアプリを開き直してください。',
+        ),
         isLoading: false,
         isSavingDisplayName: false,
         isSigningOut: false,
       );
       return false;
     }
-    state = V2MyPageState.initial(finalSession);
-
+    state = V2MyPageState.initial(const GuestAuthSession());
     return true;
   }
 
   Future<bool> _signOut() async {
     discardAppleDeletionAuthorization();
+    final identity = ref.read(accountSessionScopeProvider);
     final authRepository = ref.read(authRepositoryProvider);
     final session = authRepository.currentSession;
+    if (!_isCurrent(identity)) {
+      _followCurrentSession();
+      return false;
+    }
 
     state = V2MyPageState(
       session: session,
@@ -518,6 +653,12 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
     );
 
     final result = await authRepository.signOut();
+    if (!ref.mounted) return false;
+    final latest = authRepository.currentSession;
+    if (latest.isAuthenticated && !_isCurrent(identity)) {
+      _followCurrentSession();
+      return false;
+    }
     final failure = result.failureOrNull;
 
     if (failure != null) {
@@ -532,9 +673,8 @@ final class V2MyPageController extends Notifier<V2MyPageState> {
       return false;
     }
 
-    final nextSession = result.valueOrNull ?? const GuestAuthSession();
-    state = V2MyPageState.initial(nextSession);
-    return true;
+    state = V2MyPageState.initial(latest);
+    return !latest.isAuthenticated;
   }
 
   void clearFailure() {

@@ -1,26 +1,78 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/result/app_result.dart';
 import '../../domain/entities/auth_session.dart';
 import '../../domain/repositories/auth_repository.dart';
+import '../confirmed_deleted_accounts.dart';
+import '../dto/auth_user_dto.dart';
 import '../mappers/auth_user_mapper.dart';
 import '../mappers/firebase_auth_failure_mapper.dart';
 import '../sources/auth_data_source.dart';
 
 final class AuthRepositoryImpl implements AuthRepository {
-  const AuthRepositoryImpl(this._source);
+  AuthRepositoryImpl(this._source, [this._deletedAccounts]);
+
+  final ConfirmedDeletedAccounts? _deletedAccounts;
 
   final AuthDataSource _source;
+  // Multiple consumers or resubscriptions share one native cleanup attempt.
+  final Set<String> _cleanupStarted = {};
 
   @override
   AuthSession get currentSession {
-    return AuthUserMapper.toSession(_source.currentUser);
+    return _visibleSession(_source.currentUser);
+  }
+
+  AuthSession _visibleSession(AuthUserDto? user) {
+    if (_deletedAccounts?.contains(user?.uid) == true) {
+      return const GuestAuthSession();
+    }
+    return AuthUserMapper.toSession(user);
   }
 
   @override
   Stream<AuthSession> watchSession() {
-    return _source.authStateChanges().map(AuthUserMapper.toSession);
+    final deleted = _deletedAccounts;
+    if (deleted == null) return _source.authStateChanges().map(_visibleSession);
+    return Stream.multi((controller) {
+      void onNativeSession(AuthUserDto? user) {
+        final uid = user?.uid;
+        final currentUid = _source.currentUser?.uid;
+        if (uid == currentUid) deleted.reflectNativeSession(uid);
+        controller.addSync(_visibleSession(user));
+        if (uid != null &&
+            uid == currentUid &&
+            deleted.contains(uid) &&
+            _cleanupStarted.add(uid)) {
+          unawaited(
+            signOut().then((result) {
+              if (result.isSuccess) {
+                deleted.reflectNativeSession(_source.currentUser?.uid);
+              }
+            }),
+          );
+        }
+      }
+
+      void onConfirmation() {
+        final uid = _source.currentUser?.uid;
+        if (uid != null && deleted.contains(uid)) _cleanupStarted.add(uid);
+        controller.addSync(currentSession);
+      }
+
+      deleted.addListener(onConfirmation);
+      final sub = _source.authStateChanges().listen(
+        onNativeSession,
+        onError: controller.addError,
+      );
+      controller.onCancel = () {
+        deleted.removeListener(onConfirmation);
+        return sub.cancel();
+      };
+    });
   }
 
   @override
@@ -33,7 +85,10 @@ final class AuthRepositoryImpl implements AuthRepository {
         email: email,
         password: password,
       );
-      return AppResult<AuthSession>.success(AuthUserMapper.toSession(user));
+      if (await _deletedAccounts?.acceptVerifiedSignIn(user.uid) == false) {
+        return const AppResult.failure(AuthenticationFailure());
+      }
+      return AppResult<AuthSession>.success(_visibleSession(user));
     } on FirebaseAuthException catch (error) {
       return AppResult<AuthSession>.failure(
         FirebaseAuthFailureMapper.fromException(error),
@@ -53,7 +108,10 @@ final class AuthRepositoryImpl implements AuthRepository {
         email: email,
         password: password,
       );
-      return AppResult<AuthSession>.success(AuthUserMapper.toSession(user));
+      if (await _deletedAccounts?.acceptVerifiedSignIn(user.uid) == false) {
+        return const AppResult.failure(AuthenticationFailure());
+      }
+      return AppResult<AuthSession>.success(_visibleSession(user));
     } on FirebaseAuthException catch (error) {
       return AppResult<AuthSession>.failure(
         FirebaseAuthFailureMapper.fromException(error),
@@ -83,7 +141,19 @@ final class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<AppResult<AuthSession>> signOut() async {
     try {
-      await _source.signOut();
+      final uid = _source.currentUser?.uid;
+      try {
+        await _source.signOut();
+      } catch (_) {
+        // One failed native logout must not prevent signing in as someone else.
+        // Never repeat it once the SDK has moved to another account.
+        if (uid == null ||
+            _deletedAccounts?.contains(uid) != true ||
+            _source.currentUser?.uid != uid) {
+          rethrow;
+        }
+        await _source.signOut();
+      }
       return const AppResult<AuthSession>.success(GuestAuthSession());
     } on FirebaseAuthException catch (error) {
       return AppResult<AuthSession>.failure(

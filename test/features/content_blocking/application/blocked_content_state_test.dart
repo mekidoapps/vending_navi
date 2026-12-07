@@ -13,6 +13,42 @@ import 'package:vending_app/features/content_blocking/application/blocked_conten
 void main() {
   group('blockedContentProvider', () {
     test(
+      'guest cannot read attribution or submit private block changes',
+      () async {
+        final sessions = StreamController<AuthSession>.broadcast();
+        final gateway = _FakeGateway(reads: []);
+        final container = _container(sessions, gateway);
+        addTearDown(sessions.close);
+        addTearDown(container.dispose);
+        final controller = container.read(blockedContentProvider.notifier);
+        const target = ContentBlockTarget(
+          targetType: 'machine',
+          machineId: 'machine',
+        );
+        container.listen(contentBlockModeProvider(target), (_, _) {});
+        expect(
+          await container.read(contentBlockModeProvider(target).future),
+          ContentBlockMode.content,
+        );
+        expect(
+          await controller.block(
+            targetType: target.targetType,
+            machineId: target.machineId,
+          ),
+          isFalse,
+        );
+        expect(await controller.unblockHandle('handle'), isFalse);
+        expect(gateway.modeCalls, 0);
+        expect(gateway.readCount, 0);
+        expect(gateway.operations, isEmpty);
+        sessions.add(_session('b'));
+        await _settle();
+        await container.read(contentBlockModeProvider(target).future);
+        expect(gateway.modeCalls, 1);
+      },
+    );
+
+    test(
       'loads safe blocked IDs and entries after guest-to-auth transition',
       () async {
         final sessions = StreamController<AuthSession>.broadcast();
@@ -165,6 +201,37 @@ void main() {
       },
     );
 
+    test(
+      'late block completion after logout and same UID login cannot reload the new session',
+      () async {
+        final sessions = StreamController<AuthSession>.broadcast();
+        final gateway = _FakeGateway(
+          reads: [_value(_response('before')), _value(_response('after'))],
+        );
+        final container = _container(sessions, gateway);
+        addTearDown(container.dispose);
+        addTearDown(sessions.close);
+        _listen(container);
+        sessions.add(_session('a'));
+        await _settle();
+        final pending = Completer<void>();
+        gateway.delayWrite = pending;
+        final first = container
+            .read(blockedContentProvider.notifier)
+            .unblockHandle('block_before');
+        sessions.add(const GuestAuthSession());
+        await _settle();
+        sessions.add(_session('a'));
+        await _settle();
+        pending.complete();
+        expect(await first, isFalse);
+        expect(gateway.readCount, 2);
+        expect(container.read(blockedContentProvider).machineIds, {
+          'machine_after',
+        });
+      },
+    );
+
     test('stores only safe block handles and content identifiers', () async {
       final sessions = StreamController<AuthSession>.broadcast();
       final gateway = _FakeGateway(
@@ -264,6 +331,8 @@ final class _FakeGateway implements BlockedContentGateway {
   final Queue<Future<Object?>> _reads;
   final List<_Operation> operations = <_Operation>[];
   var readCount = 0;
+  var modeCalls = 0;
+  Completer<void>? delayWrite;
 
   @override
   Future<void> change({
@@ -271,6 +340,7 @@ final class _FakeGateway implements BlockedContentGateway {
     required Map<String, Object?> data,
   }) async {
     operations.add(_Operation(operation, data));
+    await delayWrite?.future;
   }
 
   @override
@@ -281,8 +351,10 @@ final class _FakeGateway implements BlockedContentGateway {
   }
 
   @override
-  Future<Object?> resolveContentBlockMode(Map<String, Object?> data) =>
-      Future<Object?>.value(const <String, Object?>{'blockMode': 'content'});
+  Future<Object?> resolveContentBlockMode(Map<String, Object?> data) async {
+    modeCalls++;
+    return const <String, Object?>{'blockMode': 'content'};
+  }
 }
 
 final class _Operation {
@@ -298,7 +370,7 @@ final class _FakeAuthRepository implements AuthRepository {
   final Stream<AuthSession> _sessions;
 
   @override
-  AuthSession get currentSession => const GuestAuthSession();
+  AuthSession currentSession = const GuestAuthSession();
 
   @override
   Future<AppResult<AuthSession>> registerWithEmail({
@@ -325,5 +397,6 @@ final class _FakeAuthRepository implements AuthRepository {
   Future<AppResult<AuthSession>> signOut() => throw UnimplementedError();
 
   @override
-  Stream<AuthSession> watchSession() => _sessions;
+  Stream<AuthSession> watchSession() =>
+      _sessions.map((session) => currentSession = session);
 }

@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
 import 'package:vending_app/features/home_map/presentation/v2_home_map_screen.dart';
 import 'package:vending_app/features/location/application/providers/location_service_provider.dart';
 import 'package:vending_app/features/location/domain/entities/app_location_permission.dart';
 import 'package:vending_app/features/location/domain/services/location_service.dart';
 import 'package:vending_app/core/result/app_result.dart';
 import 'package:vending_app/features/location/domain/entities/current_location.dart';
+
+import '../../../support/session_test_auth.dart';
 
 void main() {
   for (final size in <Size>[
@@ -25,6 +28,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
               locationServiceProvider.overrideWithValue(_FakeLocationService()),
             ],
             child: MaterialApp(

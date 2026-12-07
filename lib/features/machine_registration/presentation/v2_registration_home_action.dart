@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router/app_route.dart';
+import '../application/draft_session.dart';
 import '../application/machine_registration_controller.dart';
 import '../application/manufacturer_selection_controller.dart';
 import '../application/registration_duplicate_candidates_controller.dart';
@@ -26,7 +27,11 @@ abstract final class V2RegistrationHomeAction {
   }
 
   static Future<void> returnHome(BuildContext context, WidgetRef ref) async {
-    final hasDraft = ref.read(machineRegistrationControllerProvider).draft.hasUserInput;
+    final isCurrent = captureDraftAction(ref);
+    final hasDraft = ref
+        .read(machineRegistrationControllerProvider)
+        .draft
+        .hasUserInput;
     if (hasDraft) {
       final discard = await showDialog<bool>(
         context: context,
@@ -47,7 +52,7 @@ abstract final class V2RegistrationHomeAction {
           ],
         ),
       );
-      if (discard != true || !context.mounted) {
+      if (discard != true || !context.mounted || !isCurrent()) {
         return;
       }
     }

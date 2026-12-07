@@ -12,6 +12,8 @@ import 'package:vending_app/features/location/domain/entities/app_location_permi
 import 'package:vending_app/features/location/domain/entities/current_location.dart';
 import 'package:vending_app/features/location/domain/services/location_service.dart';
 
+import '../../../support/session_test_auth.dart';
+
 void main() {
   testWidgets('全面地図と上部ラベル・右下アクションを表示する', (WidgetTester tester) async {
     var searchCount = 0;
@@ -90,7 +92,10 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [locationServiceProvider.overrideWithValue(service)],
+        overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
+          locationServiceProvider.overrideWithValue(service),
+        ],
         child: MaterialApp(
           home: V2HomeMapScreen(
             mapBuilder: (_) =>
@@ -121,7 +126,10 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [locationServiceProvider.overrideWithValue(service)],
+        overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
+          locationServiceProvider.overrideWithValue(service),
+        ],
         child: MaterialApp(
           home: V2HomeMapScreen(
             mapBuilder: (_) =>
@@ -151,7 +159,10 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [locationServiceProvider.overrideWithValue(service)],
+        overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
+          locationServiceProvider.overrideWithValue(service),
+        ],
         child: MaterialApp(
           home: V2HomeMapScreen(
             mapBuilder: (_) =>
@@ -179,6 +190,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
           locationServiceProvider.overrideWithValue(_FakeLocationService()),
         ],
         child: MaterialApp(

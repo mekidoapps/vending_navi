@@ -5,6 +5,7 @@ import '../../../app/theme/v2_color_tokens.dart';
 import '../../../app/theme/v2_radius.dart';
 import '../../../app/theme/v2_spacing.dart';
 import '../../../app/theme/v2_theme.dart';
+import '../../machine_registration/application/draft_session.dart';
 import '../../vending_machine/domain/value_objects/vending_machine_id.dart';
 import '../application/machine_product_update_controller.dart';
 import '../application/machine_product_update_review.dart';
@@ -53,12 +54,13 @@ class _V2ProductUpdateConfirmationScreenState
   }
 
   Future<void> _submit() async {
-    if (!await UgcTermsGate.ensure(context, ref)) return;
+    final isCurrent = captureDraftAction(ref);
+    if (!await UgcTermsGate.ensure(context, ref) || !isCurrent()) return;
     final submitted = await ref
         .read(machineProductUpdateControllerProvider.notifier)
         .submit();
 
-    if (!mounted || !submitted) {
+    if (!mounted || !submitted || !isCurrent()) {
       return;
     }
 

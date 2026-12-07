@@ -299,12 +299,9 @@ over broad exploratory inference.
 Add project-specific constraints below this line.
 
 ### Project
-- Name:
-- Stack:
-- Main app/package:
-- Main test command:
-- Static analysis command:
-- Build command:
+- 自販機ナビはAndroid・iOS共通のFlutterソースを使用する。
+- 機能、デザイン、データ仕様の変更時は両OSへの影響を確認する。権限、認証、表示、署名・配布の差は各OSで検証する。
+- 各ストアには同じ共通ソースの候補を使用し、審査状況に応じて配信日は個別に決める。
 
 ### Protected behavior
 - List behavior that must not regress.

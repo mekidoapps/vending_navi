@@ -35,9 +35,7 @@ export async function deleteAccountForUser(
   bucket: AccountDeletionBucket,
   uid: string,
 ): Promise<DeleteAccountResult> {
-  const normalizedUid = uid.trim();
-
-  if (normalizedUid.length === 0) {
+  if (uid.trim().length === 0) {
     throw new TypeError(
       "Authenticated UID is required.",
     );
@@ -52,7 +50,7 @@ export async function deleteAccountForUser(
   const email =
     await readAccountEmail(
       auth,
-      normalizedUid,
+      uid,
     );
 
   // ------------------------------------------------------
@@ -68,7 +66,7 @@ export async function deleteAccountForUser(
       firestore,
       "request_deduplication",
       "uid",
-      normalizedUid,
+      uid,
     );
 
   summary.deletedDocuments +=
@@ -76,7 +74,7 @@ export async function deleteAccountForUser(
       firestore,
       "operation_rate_limits",
       "uid",
-      normalizedUid,
+      uid,
     );
 
   summary.deletedDocuments +=
@@ -84,13 +82,13 @@ export async function deleteAccountForUser(
       firestore,
       "photo_recognition_sessions",
       "uid",
-      normalizedUid,
+      uid,
     );
 
   summary.deletedDocuments +=
     await deleteFeedbackDocuments(
       firestore,
-      normalizedUid,
+      uid,
       email,
     );
 
@@ -99,7 +97,7 @@ export async function deleteAccountForUser(
       firestore,
       "machine_reports",
       "reportedBy",
-      normalizedUid,
+      uid,
     );
 
 
@@ -108,7 +106,7 @@ export async function deleteAccountForUser(
       firestore,
       "machine_corrections",
       "submittedBy",
-      normalizedUid,
+      uid,
     );
 
   // A deleted account may theoretically have acted as a
@@ -118,7 +116,7 @@ export async function deleteAccountForUser(
     firestore,
     "machine_reports",
     "reviewedBy",
-    normalizedUid,
+    uid,
     ["reviewedBy"],
     summary,
   );
@@ -127,7 +125,7 @@ export async function deleteAccountForUser(
     firestore,
     "machine_corrections",
     "reviewedBy",
-    normalizedUid,
+    uid,
     ["reviewedBy"],
     summary,
   );
@@ -138,7 +136,7 @@ export async function deleteAccountForUser(
 
   await anonymizePrivateMachineData(
     firestore,
-    normalizedUid,
+    uid,
     summary,
   );
 
@@ -149,7 +147,7 @@ export async function deleteAccountForUser(
 
   await anonymizeMachineAuditData(
     firestore,
-    normalizedUid,
+    uid,
     summary,
   );
 
@@ -157,7 +155,7 @@ export async function deleteAccountForUser(
   // after that account is deleted. Keep no identity-bearing reference.
   summary.deletedDocuments += await deleteBlockedActorReferences(
     firestore,
-    normalizedUid,
+    uid,
   );
 
   // ------------------------------------------------------
@@ -170,7 +168,7 @@ export async function deleteAccountForUser(
     await deleteDocumentTree(
       firestore
         .collection("users")
-        .doc(normalizedUid),
+        .doc(uid),
     );
 
   // ------------------------------------------------------
@@ -181,7 +179,7 @@ export async function deleteAccountForUser(
 
   await bucket.deleteFiles({
     prefix:
-      `machine_uploads/${normalizedUid}/`,
+      `machine_uploads/${uid}/`,
   });
 
   // ------------------------------------------------------
@@ -194,7 +192,7 @@ export async function deleteAccountForUser(
   // ------------------------------------------------------
 
   try {
-    await auth.deleteUser(normalizedUid);
+    await auth.deleteUser(uid);
   } catch (error: unknown) {
     if (!isAuthUserNotFound(error)) {
       throw error;

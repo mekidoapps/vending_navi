@@ -8,6 +8,7 @@ import '../../../app/theme/v2_spacing.dart';
 import '../../../app/theme/v2_theme.dart';
 import '../../../core/ui/states/v2_error_state.dart';
 import '../../../core/ui/states/v2_loading_state.dart';
+import '../../machine_registration/application/draft_session.dart';
 import '../../product_master/domain/entities/product.dart';
 import '../../vending_machine/application/models/vending_machine_detail_data.dart';
 import '../../vending_machine/application/providers/vending_machine_detail_providers.dart';
@@ -36,15 +37,17 @@ class V2ManualProductUpdateScreen extends ConsumerStatefulWidget {
 class _V2ManualProductUpdateScreenState
     extends ConsumerState<V2ManualProductUpdateScreen> {
   MachineProductUpdateEditSession? _editSession;
+  late final bool Function() _ownsEdits;
   final Map<String, Product> _addedProducts = <String, Product>{};
   final Map<String, String> _productNames = <String, String>{};
 
   @override
   void initState() {
     super.initState();
+    _ownsEdits = captureDraftAction(ref);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
+      if (!_ownsEdits()) {
         return;
       }
 
@@ -246,12 +249,13 @@ class _V2ManualProductUpdateScreenState
       ..._addedProducts.keys,
     };
 
+    if (!_ownsEdits()) return;
     final product = await V2MachineProductPicker.show(
       context,
       existingProductIds: existingProductIds,
     );
 
-    if (!mounted || product == null) {
+    if (!mounted || product == null || !_ownsEdits()) {
       return;
     }
 
@@ -324,6 +328,7 @@ class _V2ManualProductUpdateScreenState
   }
 
   void _syncDraft() {
+    if (!_ownsEdits()) return;
     final session = _editSession;
     if (session == null) {
       return;

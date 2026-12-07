@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_failure.dart';
+import '../../machine_registration/application/draft_session.dart';
 import '../../vending_machine/domain/value_objects/vending_machine_id.dart';
 import '../domain/models/machine_product_update_draft.dart';
 import '../domain/models/machine_product_update_operation.dart';
@@ -23,8 +24,11 @@ final class MachinePhotoUpdateSubmitController
   MachinePhotoUpdateSubmitController(this.machineId);
   final VendingMachineId machineId;
 
+  late bool Function() _ownsDraft;
+
   @override
   MachinePhotoUpdateSubmitState build() {
+    _ownsDraft = watchDraftSession(ref);
     return MachinePhotoUpdateSubmitState.initial();
   }
 
@@ -37,7 +41,7 @@ final class MachinePhotoUpdateSubmitController
   }
 
   Future<bool> submit(MachineProductUpdateDraft draft) async {
-    if (draft.machineId != machineId || state.isSubmitting) {
+    if (!_ownsDraft() || draft.machineId != machineId || state.isSubmitting) {
       return false;
     }
 
@@ -51,6 +55,7 @@ final class MachinePhotoUpdateSubmitController
   }
 
   Future<bool> _submit(MachineProductUpdateDraft draft) async {
+    final isCurrent = _ownsDraft;
     final uploadId = draft.temporaryPhotoUploadId?.trim();
 
     if (uploadId == null || uploadId.isEmpty) {
@@ -81,7 +86,7 @@ final class MachinePhotoUpdateSubmitController
           .read(machineProductUpdateRepositoryProvider)
           .updateProducts(requestId: requestId, draft: draft);
 
-      if (!ref.mounted) return false;
+      if (!isCurrent()) return false;
       final failure = result.failureOrNull;
 
       if (failure != null) {
@@ -129,7 +134,7 @@ final class MachinePhotoUpdateSubmitController
             temporaryPhotoUploadId: uploadId,
           );
 
-      if (!ref.mounted) return false;
+      if (!isCurrent()) return false;
       final failure = result.failureOrNull;
 
       if (failure != null) {

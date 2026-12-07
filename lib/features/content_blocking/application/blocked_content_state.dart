@@ -1,9 +1,7 @@
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/firebase/firebase_providers.dart';
-import '../../auth/application/providers/auth_providers.dart';
-import '../../auth/domain/entities/auth_session.dart';
+import '../../auth/application/providers/account_bound_functions.dart';
+import '../../auth/application/providers/account_session_scope.dart';
 
 abstract interface class BlockedContentGateway {
   Future<Object?> getBlockedContentIds();
@@ -17,18 +15,16 @@ abstract interface class BlockedContentGateway {
 final class FirebaseBlockedContentGateway implements BlockedContentGateway {
   FirebaseBlockedContentGateway(this._functions);
 
-  final FirebaseFunctions _functions;
+  final AccountBoundFunctions _functions;
 
   @override
   Future<Object?> getBlockedContentIds() async =>
-      (await _functions.httpsCallable('getBlockedContentIds').call<Object?>())
+      (await _functions.call<Object?>('getBlockedContentIds'))
           .data;
 
   @override
   Future<Object?> resolveContentBlockMode(Map<String, Object?> data) async =>
-      (await _functions
-              .httpsCallable('resolveContentBlockMode')
-              .call<Object?>(data))
+      (await _functions.call<Object?>('resolveContentBlockMode', data))
           .data;
 
   @override
@@ -36,12 +32,12 @@ final class FirebaseBlockedContentGateway implements BlockedContentGateway {
     required String operation,
     required Map<String, Object?> data,
   }) async {
-    await _functions.httpsCallable(operation).call<Object?>(data);
+    await _functions.call<Object?>(operation, data);
   }
 }
 
 final blockedContentGatewayProvider = Provider<BlockedContentGateway>(
-  (ref) => FirebaseBlockedContentGateway(ref.watch(cloudFunctionsProvider)),
+  (ref) => FirebaseBlockedContentGateway(ref.watch(accountBoundFunctionsProvider)),
   name: 'blockedContentGatewayProvider',
 );
 
@@ -84,6 +80,11 @@ final contentBlockModeProvider =
       ref,
       target,
     ) async {
+      final owner = ref.watch(accountSessionScopeProvider);
+      if (owner.uid == null ||
+          !ref.read(accountSessionScopeProvider.notifier).isCurrent(owner)) {
+        return ContentBlockMode.content;
+      }
       final data = await ref
           .watch(blockedContentGatewayProvider)
           .resolveContentBlockMode(target.toMap());
@@ -130,25 +131,27 @@ final class BlockedContentEntry {
 }
 
 final class BlockedContentController extends Notifier<BlockedContentState> {
-  var _generation = 0;
-  String? _uid;
+  int _readRevision = 0;
 
   @override
   BlockedContentState build() {
-    ref.listen<AsyncValue<AuthSession>>(authSessionChangesProvider, (_, next) {
-      final session = next.asData?.value;
-      final uid = session?.userOrNull?.uid;
-      if (uid == _uid) return;
-      _uid = uid;
-      final generation = ++_generation;
-      state = const BlockedContentState();
-      if (uid != null) refresh(expectedGeneration: generation);
-    }, fireImmediately: true);
+    final owner = ref.watch(accountSessionScopeProvider);
+    if (owner.uid != null) {
+      Future.microtask(() {
+        if (_current(owner)) return refresh();
+      });
+    }
     return const BlockedContentState();
   }
 
-  Future<void> refresh({int? expectedGeneration}) async {
-    final generation = expectedGeneration ?? _generation;
+  bool _current(AccountSessionIdentity owner) =>
+      ref.mounted &&
+      ref.read(accountSessionScopeProvider.notifier).isCurrent(owner);
+
+  Future<void> refresh() async {
+    final owner = ref.read(accountSessionScopeProvider);
+    if (owner.uid == null || !_current(owner)) return;
+    final revision = ++_readRevision;
     try {
       final data = await ref
           .read(blockedContentGatewayProvider)
@@ -157,7 +160,7 @@ final class BlockedContentController extends Notifier<BlockedContentState> {
       Set<String> ids(String key) => ((data[key] as List?) ?? const <Object>[])
           .whereType<String>()
           .toSet();
-      if (generation != _generation) return;
+      if (!_current(owner) || revision != _readRevision) return;
       state = BlockedContentState(
         machineIds: ids('machineIds'),
         photoIds: ids('photoIds'),
@@ -178,7 +181,7 @@ final class BlockedContentController extends Notifier<BlockedContentState> {
             .toList(),
       );
     } catch (_) {
-      if (generation != _generation) return;
+      if (!_current(owner) || revision != _readRevision) return;
       state = const BlockedContentState();
     }
   }
@@ -204,20 +207,8 @@ final class BlockedContentController extends Notifier<BlockedContentState> {
     productId,
   );
 
-  Future<bool> unblockHandle(String handle) async {
-    try {
-      await ref
-          .read(blockedContentGatewayProvider)
-          .change(
-            operation: 'unblockContentSource',
-            data: <String, Object?>{'handle': handle},
-          );
-      await refresh();
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
+  Future<bool> unblockHandle(String handle) =>
+      _apply('unblockContentSource', <String, Object?>{'handle': handle});
 
   Future<bool> _change(
     String name,
@@ -225,29 +216,30 @@ final class BlockedContentController extends Notifier<BlockedContentState> {
     String machineId,
     String? photoId,
     String? productId,
-  ) async {
+  ) => _apply(name, <String, Object?>{
+    'targetType': targetType,
+    'machineId': machineId,
+    'photoId': photoId,
+    'productId': productId,
+  });
+
+  Future<bool> _apply(String name, Map<String, Object?> data) async {
+    final owner = ref.read(accountSessionScopeProvider);
+    if (owner.uid == null || !_current(owner)) return false;
     try {
       await ref
           .read(blockedContentGatewayProvider)
-          .change(
-            operation: name,
-            data: <String, Object?>{
-              'targetType': targetType,
-              'machineId': machineId,
-              'photoId': photoId,
-              'productId': productId,
-            },
-          );
+          .change(operation: name, data: data);
+      if (!_current(owner)) return false;
       await refresh();
-      return true;
+      return _current(owner);
     } catch (_) {
       return false;
     }
   }
 
   void clear() {
-    _uid = null;
-    _generation += 1;
+    _readRevision++;
     state = const BlockedContentState();
   }
 }

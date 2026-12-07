@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/firebase/firebase_providers.dart';
+import '../../../auth/application/providers/account_bound_functions.dart';
 import '../../../../core/result/app_result.dart';
 import '../../../product_master/application/providers/product_master_providers.dart';
 import '../../../product_master/domain/entities/manufacturer.dart';
@@ -13,7 +13,7 @@ import '../../domain/services/machine_product_update_request_id_generator.dart';
 final machineCorrectionDataSourceProvider =
     Provider<MachineCorrectionDataSource>(
       (ref) => CallableMachineCorrectionDataSource(
-        ref.watch(cloudFunctionsProvider),
+        ref.watch(accountBoundFunctionsProvider),
       ),
       name: 'machineCorrectionDataSourceProvider',
     );

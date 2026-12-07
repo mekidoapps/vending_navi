@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vending_app/app/router/app_route.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
 import 'package:vending_app/features/machine_registration/application/machine_registration_controller.dart';
 import 'package:vending_app/features/machine_registration/presentation/v2_registration_home_action.dart';
 import 'package:vending_app/features/vending_machine/domain/value_objects/geo_coordinate.dart';
+
+import '../../../support/session_test_auth.dart';
 
 void main() {
   testWidgets('draftなしでは確認せずホームへ戻る', (tester) async {
@@ -85,7 +88,12 @@ void main() {
 }
 
 final class _Harness {
-  _Harness() : container = ProviderContainer() {
+  _Harness()
+    : container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth()),
+        ],
+      ) {
     router = GoRouter(
       initialLocation: AppRoute.v2RegistrationPosition.path,
       routes: <RouteBase>[

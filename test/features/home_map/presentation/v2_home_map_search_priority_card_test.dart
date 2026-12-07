@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vending_app/core/result/app_result.dart';
 import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
-import 'package:vending_app/features/auth/domain/entities/auth_session.dart';
 import 'package:vending_app/features/home_map/application/providers/vending_machine_map_providers.dart';
 import 'package:vending_app/features/home_map/application/vending_machine_map_controller.dart';
 import 'package:vending_app/features/home_map/domain/repositories/vending_machine_map_repository.dart';
@@ -26,6 +25,8 @@ import 'package:vending_app/features/vending_machine/domain/entities/vending_mac
 import 'package:vending_app/features/vending_machine/domain/value_objects/geo_coordinate.dart';
 import 'package:vending_app/features/vending_machine/domain/value_objects/vending_machine_id.dart';
 
+import '../../../support/session_test_auth.dart';
+
 void main() {
   testWidgets('商品検索中の固定カードで検索対象商品を一般情報より先に示す', (WidgetTester tester) async {
     final machine = _machine();
@@ -41,9 +42,7 @@ void main() {
 
     final container = ProviderContainer(
       overrides: [
-        authSessionChangesProvider.overrideWith(
-          (ref) => Stream<AuthSession>.value(const GuestAuthSession()),
-        ),
+        authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
         locationServiceProvider.overrideWithValue(_FakeLocationService()),
         vendingMachineMapRepositoryProvider.overrideWithValue(
           _FakeMapRepository(machine),

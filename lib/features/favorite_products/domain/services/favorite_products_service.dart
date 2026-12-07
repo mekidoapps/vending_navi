@@ -92,6 +92,7 @@ final class FavoriteProductsService {
     required String uid,
     required Product product,
     required FavoriteProductsView current,
+    bool Function()? isCurrent,
   }) async {
     var nextSortOrder = current.nextSortOrder;
 
@@ -104,6 +105,10 @@ final class FavoriteProductsService {
             ],
           );
 
+      // A migrated list and the following edit are separate Firestore writes.
+      if (isCurrent?.call() == false) {
+        return const AppResult<bool>.success(false);
+      }
       final migrationFailure = migrationResult.failureOrNull;
       if (migrationFailure != null) {
         return AppResult<bool>.failure(migrationFailure);
@@ -127,6 +132,7 @@ final class FavoriteProductsService {
     required String uid,
     required Product product,
     required FavoriteProductsView current,
+    bool Function()? isCurrent,
   }) async {
     if (current.isLegacyFallback) {
       final migrationResult = await _favoriteProductsRepository
@@ -137,6 +143,10 @@ final class FavoriteProductsService {
             ],
           );
 
+      // A migrated list and the following edit are separate Firestore writes.
+      if (isCurrent?.call() == false) {
+        return const AppResult<bool>.success(false);
+      }
       final migrationFailure = migrationResult.failureOrNull;
       if (migrationFailure != null) {
         return AppResult<bool>.failure(migrationFailure);

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../machine_registration/application/draft_session.dart';
 import '../../machine_registration/application/providers/machine_registration_providers.dart';
 import '../../machine_registration/domain/entities/photo_recognition_result.dart';
 import '../../machine_registration/domain/services/registration_photo_exception.dart';
@@ -22,8 +23,11 @@ final machinePhotoUpdateControllerProvider = NotifierProvider.autoDispose
 
 final class MachinePhotoUpdateController
     extends Notifier<MachinePhotoUpdateState> {
+  late bool Function() _ownsDraft;
+
   @override
   MachinePhotoUpdateState build() {
+    _ownsDraft = watchDraftSession(ref);
     return const MachinePhotoUpdateState();
   }
 
@@ -34,7 +38,8 @@ final class MachinePhotoUpdateController
   ///
   /// No public vending-machine data is modified here.
   Future<bool> captureAndRecognize() async {
-    if (state.isBusy) {
+    final isCurrent = _ownsDraft;
+    if (!isCurrent() || state.isBusy) {
       return false;
     }
 
@@ -46,7 +51,7 @@ final class MachinePhotoUpdateController
       final sourceBytes = await ref
           .read(registrationPhotoCaptureSourceProvider)
           .capture();
-      if (!ref.mounted) return false;
+      if (!isCurrent()) return false;
 
       if (sourceBytes == null) {
         state = const MachinePhotoUpdateState();
@@ -60,7 +65,7 @@ final class MachinePhotoUpdateController
       final normalized = await ref
           .read(registrationPhotoNormalizerProvider)
           .normalize(sourceBytes);
-      if (!ref.mounted) return false;
+      if (!isCurrent()) return false;
 
       final uploadId = ref.read(photoUploadIdGeneratorProvider).generate();
 
@@ -72,7 +77,7 @@ final class MachinePhotoUpdateController
       final upload = await ref
           .read(temporaryRegistrationPhotoUploaderProvider)
           .upload(uploadId: uploadId, jpegBytes: normalized.bytes);
-      if (!ref.mounted) return false;
+      if (!isCurrent()) return false;
 
       state = MachinePhotoUpdateState(
         stage: MachinePhotoUpdateStage.recognizing,
@@ -85,7 +90,7 @@ final class MachinePhotoUpdateController
         previewBytes: normalized.bytes,
       );
     } on RegistrationPhotoException catch (error) {
-      if (!ref.mounted) return false;
+      if (!isCurrent()) return false;
       state = MachinePhotoUpdateState(
         stage: MachinePhotoUpdateStage.failed,
         previewBytes: state.previewBytes,
@@ -94,7 +99,7 @@ final class MachinePhotoUpdateController
       );
       return false;
     } catch (_) {
-      if (!ref.mounted) return false;
+      if (!isCurrent()) return false;
       state = MachinePhotoUpdateState(
         stage: MachinePhotoUpdateStage.failed,
         previewBytes: state.previewBytes,
@@ -126,6 +131,8 @@ final class MachinePhotoUpdateController
     required String uploadId,
     required Uint8List previewBytes,
   }) async {
+    final isCurrent = _ownsDraft;
+    if (!isCurrent()) return false;
     final recognitionRequestId = ref
         .read(recognitionRequestIdGeneratorProvider)
         .generate();
@@ -142,7 +149,7 @@ final class MachinePhotoUpdateController
           recognitionRequestId: recognitionRequestId,
           uploadId: uploadId,
         );
-    if (!ref.mounted) return false;
+    if (!isCurrent()) return false;
 
     if (recognitionResult.failureOrNull != null) {
       state = MachinePhotoUpdateState(
@@ -170,7 +177,7 @@ final class MachinePhotoUpdateController
     final productResult = await ref
         .read(productRepositoryProvider)
         .getProducts(activeOnly: true);
-    if (!ref.mounted) return false;
+    if (!isCurrent()) return false;
 
     if (productResult.failureOrNull != null) {
       state = MachinePhotoUpdateState(

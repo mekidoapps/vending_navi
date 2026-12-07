@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vending_app/core/result/app_result.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
 import 'package:vending_app/features/home_map/application/providers/vending_machine_map_providers.dart';
 import 'package:vending_app/features/home_map/domain/repositories/vending_machine_map_repository.dart';
 import 'package:vending_app/features/home_map/domain/value_objects/map_viewport_bounds.dart';
@@ -10,10 +11,13 @@ import 'package:vending_app/features/machine_registration/application/registrati
 import 'package:vending_app/features/vending_machine/domain/entities/vending_machine.dart';
 import 'package:vending_app/features/vending_machine/domain/value_objects/geo_coordinate.dart';
 
+import '../../../support/session_test_auth.dart';
+
 void main() {
   test('draft位置がない場合はvalidation failure', () async {
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         vendingMachineMapRepositoryProvider.overrideWithValue(
           _FakeMapRepository(),
         ),
@@ -35,6 +39,7 @@ void main() {
   test('候補確認後に登録method stepへ進む', () async {
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         vendingMachineMapRepositoryProvider.overrideWithValue(
           _FakeMapRepository(),
         ),

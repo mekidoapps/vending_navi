@@ -8,8 +8,6 @@ import 'package:vending_app/app/router/entry_mode.dart';
 import 'package:vending_app/core/result/app_result.dart';
 import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
 import 'package:vending_app/features/auth/domain/entities/auth_session.dart';
-import 'package:vending_app/features/auth/domain/entities/auth_user.dart';
-import 'package:vending_app/features/auth/domain/repositories/auth_repository.dart';
 import 'package:vending_app/features/home_map/application/providers/vending_machine_map_providers.dart';
 import 'package:vending_app/features/home_map/domain/repositories/vending_machine_map_repository.dart';
 import 'package:vending_app/features/home_map/domain/value_objects/map_viewport_bounds.dart';
@@ -33,13 +31,14 @@ import 'package:vending_app/features/vending_machine/domain/entities/vending_mac
 import 'package:vending_app/features/vending_machine/domain/value_objects/geo_coordinate.dart';
 import 'package:vending_app/features/vending_machine/domain/value_objects/vending_machine_id.dart';
 
+import '../support/session_test_auth.dart';
+
 void main() {
   testWidgets(
     'P10-I02 未ログインから認証復帰してメーカー簡単登録後に詳細へ進む',
     (WidgetTester tester) async {
-      final authRepository = _FakeAuthRepository(
-        session: const GuestAuthSession(),
-      );
+      final authRepository = SessionTestAuth(null);
+      addTearDown(authRepository.close);
       final registrationRepository =
           _FakeMachineRegistrationRepository();
       final manufacturer = _manufacturer();
@@ -88,8 +87,7 @@ void main() {
                 ),
                 authenticationRequester: () async {
                   authenticationRequestCount += 1;
-                  authRepository.session =
-                      _authenticatedSession();
+                  authRepository.switchTo('p10_registration_user');
                   return true;
                 },
                 onRegisterPressed: () {
@@ -361,18 +359,6 @@ final class _AcceptedTermsConsentService implements UgcTermsConsentService {
   Future<bool> hasAcceptedCurrentTerms() async => true;
 }
 
-AuthSession _authenticatedSession() {
-  return AuthenticatedAuthSession(
-    AuthUser(
-      uid: 'p10_registration_user',
-      email: 'p10@example.com',
-      displayName: null,
-      providerIds: const <String>['password'],
-      emailVerified: true,
-    ),
-  );
-}
-
 Manufacturer _manufacturer() {
   return Manufacturer(
     id: ManufacturerId.parse('coca_cola'),
@@ -452,62 +438,6 @@ final class _EmptyMapRepository
     return const AppResult<List<VendingMachine>>.success(
       <VendingMachine>[],
     );
-  }
-}
-
-final class _FakeAuthRepository
-    implements AuthRepository {
-  _FakeAuthRepository({
-    required this.session,
-  });
-
-  AuthSession session;
-
-  @override
-  AuthSession get currentSession => session;
-
-  @override
-  Stream<AuthSession> watchSession() {
-    return Stream<AuthSession>.value(session);
-  }
-
-  @override
-  Future<AppResult<AuthSession>> signInWithEmail({
-    required String email,
-    required String password,
-  }) {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<AppResult<AuthSession>> registerWithEmail({
-    required String email,
-    required String password,
-  }) {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<AppResult<bool>> reauthenticateWithPassword({
-    required String password,
-  }) async {
-    return const AppResult<bool>.success(true);
-  }
-
-  @override
-  Future<AppResult<AuthSession>> signOut() async {
-    session = const GuestAuthSession();
-
-    return AppResult<AuthSession>.success(
-      session,
-    );
-  }
-
-  @override
-  Future<AppResult<bool>> sendPasswordResetEmail({
-    required String email,
-  }) {
-    throw UnimplementedError();
   }
 }
 

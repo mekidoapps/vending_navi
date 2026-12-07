@@ -110,6 +110,8 @@ void main() {
       final gate = Completer<AppResult<bool>>();
       apple.pending = gate.future;
       final operation = controller.deleteAccount();
+      await Future<void>.delayed(Duration.zero);
+      expect(events, ['revoke']);
       session = _session('another-user');
       gate.complete(const AppResult.success(true));
       expect(await operation, isFalse);
@@ -150,17 +152,23 @@ void main() {
       );
     },
   );
-  test('confirmed deletion counts as success after auth becomes guest', () async {
-    final gate = Completer<AppResult<bool>>();
-    deletion.pending = gate.future;
-    final operation = controller.deleteAccount();
-    await Future<void>.delayed(Duration.zero);
-    session = const GuestAuthSession();
-    gate.complete(const AppResult.success(true));
-    expect(await operation, isTrue);
-    expect(events, ['revoke', 'delete']);
-    expect(container.read(v2MyPageControllerProvider).isAuthenticated, isFalse);
-  });
+  test(
+    'confirmed deletion counts as success after auth becomes guest',
+    () async {
+      final gate = Completer<AppResult<bool>>();
+      deletion.pending = gate.future;
+      final operation = controller.deleteAccount();
+      await Future<void>.delayed(Duration.zero);
+      session = const GuestAuthSession();
+      gate.complete(const AppResult.success(true));
+      expect(await operation, isTrue);
+      expect(events, ['revoke', 'delete']);
+      expect(
+        container.read(v2MyPageControllerProvider).isAuthenticated,
+        isFalse,
+      );
+    },
+  );
   test('losing the session alone does not confirm deletion', () async {
     final gate = Completer<AppResult<bool>>();
     deletion.pending = gate.future;
@@ -229,7 +237,7 @@ final class _Deletion implements AccountDeletionRepository {
   AppResult<bool> result = const AppResult.success(true);
   Future<AppResult<bool>>? pending;
   @override
-  Future<AppResult<bool>> deleteAccount() async {
+  Future<AppResult<bool>> deleteAccount({required String expectedUid}) async {
     events.add('delete');
     return await (pending ?? Future.value(result));
   }

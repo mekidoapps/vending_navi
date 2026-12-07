@@ -4,23 +4,26 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../../../lib/core/result/app_result.dart';
-import '../../../../lib/features/machine_registration/application/providers/machine_registration_providers.dart';
-import '../../../../lib/features/machine_registration/domain/entities/photo_recognition_result.dart';
-import '../../../../lib/features/machine_registration/domain/models/normalized_registration_photo.dart';
-import '../../../../lib/features/machine_registration/domain/models/temporary_registration_photo_upload.dart';
-import '../../../../lib/features/machine_registration/domain/repositories/photo_recognition_repository.dart';
-import '../../../../lib/features/machine_registration/domain/services/registration_photo_capture_source.dart';
-import '../../../../lib/features/machine_registration/domain/services/registration_photo_normalizer.dart';
-import '../../../../lib/features/machine_registration/domain/services/temporary_registration_photo_uploader.dart';
-import '../../../../lib/features/machine_update/application/machine_photo_update_controller.dart';
-import '../../../../lib/features/machine_update/application/machine_photo_update_state.dart';
-import '../../../../lib/features/product_master/application/providers/product_master_providers.dart';
-import '../../../../lib/features/product_master/domain/entities/product.dart';
-import '../../../../lib/features/product_master/domain/repositories/product_repository.dart';
-import '../../../../lib/features/product_master/domain/value_objects/master_id.dart';
+import 'package:vending_app/core/result/app_result.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
+import 'package:vending_app/features/machine_registration/application/providers/machine_registration_providers.dart';
+import 'package:vending_app/features/machine_registration/domain/entities/photo_recognition_result.dart';
+import 'package:vending_app/features/machine_registration/domain/models/normalized_registration_photo.dart';
+import 'package:vending_app/features/machine_registration/domain/models/temporary_registration_photo_upload.dart';
+import 'package:vending_app/features/machine_registration/domain/repositories/photo_recognition_repository.dart';
+import 'package:vending_app/features/machine_registration/domain/services/registration_photo_capture_source.dart';
+import 'package:vending_app/features/machine_registration/domain/services/registration_photo_normalizer.dart';
+import 'package:vending_app/features/machine_registration/domain/services/temporary_registration_photo_uploader.dart';
+import 'package:vending_app/features/machine_update/application/machine_photo_update_controller.dart';
+import 'package:vending_app/features/machine_update/application/machine_photo_update_state.dart';
+import 'package:vending_app/features/product_master/application/providers/product_master_providers.dart';
+import 'package:vending_app/features/product_master/domain/entities/product.dart';
+import 'package:vending_app/features/product_master/domain/repositories/product_repository.dart';
+import 'package:vending_app/features/product_master/domain/value_objects/master_id.dart';
 
-import '../../../../lib/features/vending_machine/domain/value_objects/vending_machine_id.dart';
+import 'package:vending_app/features/vending_machine/domain/value_objects/vending_machine_id.dart';
+
+import '../../../support/session_test_auth.dart';
 
 void main() {
   final machineId = VendingMachineId.parse('photo-test-machine');
@@ -47,6 +50,7 @@ void main() {
       final delayed = _DelayedRecognition();
       final container = ProviderContainer(
         overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth()),
           registrationPhotoCaptureSourceProvider.overrideWithValue(
             _CaptureSource(Uint8List.fromList([1])),
           ),
@@ -103,6 +107,7 @@ void main() {
   test('camera cancellation returns to idle', () async {
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         registrationPhotoCaptureSourceProvider.overrideWithValue(
           _CaptureSource(null),
         ),
@@ -142,6 +147,7 @@ void main() {
 
       final container = ProviderContainer(
         overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth()),
           registrationPhotoCaptureSourceProvider.overrideWithValue(
             _CaptureSource(Uint8List.fromList(<int>[9, 8, 7])),
           ),
@@ -203,6 +209,7 @@ void main() {
 
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         registrationPhotoCaptureSourceProvider.overrideWithValue(
           _CaptureSource(Uint8List.fromList(<int>[1, 2, 3])),
         ),
@@ -249,6 +256,7 @@ void main() {
   test('selection accepts only loaded Product Master IDs', () async {
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         registrationPhotoCaptureSourceProvider.overrideWithValue(
           _CaptureSource(Uint8List.fromList(<int>[1])),
         ),
@@ -299,6 +307,7 @@ void main() {
   test('reset clears completed state', () async {
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         registrationPhotoCaptureSourceProvider.overrideWithValue(
           _CaptureSource(Uint8List.fromList(<int>[1])),
         ),

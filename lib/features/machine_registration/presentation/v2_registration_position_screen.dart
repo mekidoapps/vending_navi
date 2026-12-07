@@ -8,6 +8,7 @@ import '../../location/application/current_location_controller.dart';
 import '../../location/application/current_location_state.dart';
 import '../../location/domain/entities/current_location.dart';
 import '../../vending_machine/domain/value_objects/geo_coordinate.dart';
+import '../application/draft_session.dart';
 import '../application/machine_registration_controller.dart';
 import 'v2_registration_home_action.dart';
 
@@ -47,13 +48,15 @@ class _V2RegistrationPositionScreenState
   GoogleMapController? _mapController;
   LatLng? _pendingTarget;
   bool _seededFromCurrentLocation = false;
+  late final bool Function() _ownsPosition;
 
   @override
   void initState() {
     super.initState();
+    _ownsPosition = captureDraftAction(ref);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
+      if (!_ownsPosition()) {
         return;
       }
 
@@ -222,6 +225,7 @@ class _V2RegistrationPositionScreenState
   }
 
   void _setSelectedLocation(LatLng target, {bool moveCamera = false}) {
+    if (!_ownsPosition()) return;
     ref
         .read(machineRegistrationControllerProvider.notifier)
         .setLocation(
@@ -240,6 +244,7 @@ class _V2RegistrationPositionScreenState
 
     if (locationState.location == null) {
       await ref.read(currentLocationControllerProvider.notifier).locate();
+      if (!_ownsPosition()) return;
       locationState = ref.read(currentLocationControllerProvider);
     }
 

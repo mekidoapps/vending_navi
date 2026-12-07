@@ -7,6 +7,7 @@ import '../../../app/theme/v2_spacing.dart';
 import '../../../app/theme/v2_theme.dart';
 import '../../../core/ui/states/v2_error_state.dart';
 import '../../../core/ui/states/v2_loading_state.dart';
+import '../../machine_registration/application/draft_session.dart';
 import '../../vending_machine/application/models/vending_machine_detail_data.dart';
 import '../../vending_machine/application/providers/vending_machine_detail_providers.dart';
 import '../../vending_machine/domain/value_objects/vending_machine_id.dart';
@@ -41,6 +42,7 @@ class _V2MachinePhotoUpdateScreenState
         ref.read(machinePhotoUpdateControllerProvider(machineId)).isBusy) {
       return;
     }
+    final isCurrent = captureDraftAction(ref);
     setState(() => _capturePending = true);
     try {
       var decisionMade = false;
@@ -83,6 +85,7 @@ class _V2MachinePhotoUpdateScreenState
       );
       if (agreed != true ||
           !mounted ||
+          !isCurrent() ||
           widget.machineId != machineId ||
           ModalRoute.of(context)?.isCurrent != true) {
         return;
@@ -382,12 +385,13 @@ class _ReadySection extends ConsumerWidget {
   }
 
   Future<void> _addProduct(BuildContext context, WidgetRef ref) async {
+    final isCurrent = captureDraftAction(ref);
     final product = await V2MachineProductPicker.show(
       context,
       existingProductIds: state.selectedProductIds,
     );
 
-    if (product == null || !context.mounted) {
+    if (product == null || !context.mounted || !isCurrent()) {
       return;
     }
 

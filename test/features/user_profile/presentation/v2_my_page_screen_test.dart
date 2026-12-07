@@ -282,7 +282,10 @@ void main() {
     expect(deletionRepository.callCount, 1);
     expect(find.byKey(const Key('v2MyPageGuestView')), findsOneWidget);
     expect(find.text('アカウントを削除しました'), findsOneWidget);
-    expect(tester.widget<ListView>(find.byType(ListView)).controller!.offset, 0);
+    expect(
+      tester.widget<ListView>(find.byType(ListView)).controller!.offset,
+      0,
+    );
   });
 
   testWidgets('Google本人確認後にアカウントを削除してGuestへ戻る', (WidgetTester tester) async {
@@ -455,7 +458,7 @@ final class _FakeAccountDeletionRepository
   int callCount = 0;
 
   @override
-  Future<AppResult<bool>> deleteAccount() async {
+  Future<AppResult<bool>> deleteAccount({required String expectedUid}) async {
     callCount += 1;
     return const AppResult<bool>.success(true);
   }

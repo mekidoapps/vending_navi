@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vending_app/core/result/app_result.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
 import 'package:vending_app/features/home_map/application/providers/vending_machine_map_providers.dart';
 import 'package:vending_app/features/home_map/domain/repositories/vending_machine_map_repository.dart';
 import 'package:vending_app/features/home_map/domain/value_objects/map_viewport_bounds.dart';
@@ -13,10 +14,13 @@ import 'package:vending_app/features/vending_machine/domain/entities/vending_mac
 import 'package:vending_app/features/vending_machine/domain/value_objects/geo_coordinate.dart';
 import 'package:vending_app/features/vending_machine/domain/value_objects/vending_machine_id.dart';
 
+import '../../../support/session_test_auth.dart';
+
 void main() {
   testWidgets('候補0件なら画面を挟まずcontinueする', (WidgetTester tester) async {
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         vendingMachineMapRepositoryProvider.overrideWithValue(
           _FakeMapRepository(const <VendingMachine>[]),
         ),
@@ -59,6 +63,7 @@ void main() {
     );
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         vendingMachineMapRepositoryProvider.overrideWithValue(
           _FakeMapRepository(<VendingMachine>[machine]),
         ),

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../../../core/firebase/firebase_providers.dart';
+import 'auth_providers.dart';
 import '../../data/repositories/google_auth_repository_impl.dart';
 import '../../data/sources/firebase_google_auth_client.dart';
 import '../../data/sources/flutter_google_sign_in_client.dart';
@@ -21,6 +22,7 @@ final googleFirebaseAuthClientProvider = Provider<GoogleFirebaseAuthClient>(
 
 final googleAuthRepositoryProvider = Provider<GoogleAuthRepository>(
   (ref) => GoogleAuthRepositoryImpl(
+    deletedAccounts: ref.watch(confirmedDeletedAccountsProvider),
     googleSignInClient: ref.watch(googleSignInClientProvider),
     firebaseAuthClient: ref.watch(googleFirebaseAuthClientProvider),
   ),

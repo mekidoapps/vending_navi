@@ -1,3 +1,4 @@
+import '../support/session_test_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,6 +46,7 @@ void main() {
 
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
         authSessionChangesProvider.overrideWith(
           (ref) => Stream<AuthSession>.value(const GuestAuthSession()),
         ),

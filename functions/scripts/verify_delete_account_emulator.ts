@@ -1,9 +1,11 @@
+import nodeAssert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 
 import {
   initializeApp,
 } from "firebase-admin/app";
 import {
+  type CollectionReference,
   Timestamp,
   getFirestore,
 } from "firebase-admin/firestore";
@@ -160,10 +162,11 @@ async function createUser(
   };
 }
 
-async function callDeleteAccount(
+async function sendDeleteAccount(
   token: string,
-): Promise<DeleteAccountResult> {
-  const response = await fetch(
+  fields: Record<string, unknown> = {},
+): Promise<Response> {
+  return fetch(
     `${FUNCTIONS_BASE}/deleteAccount`,
     {
       method: "POST",
@@ -177,11 +180,18 @@ async function callDeleteAccount(
         data: {
           confirmation:
             "DELETE_ACCOUNT",
+          ...fields,
         },
       }),
     },
   );
+}
 
+async function callDeleteAccount(
+  token: string,
+  fields: Record<string, unknown> = {},
+): Promise<DeleteAccountResult> {
+  const response = await sendDeleteAccount(token, fields);
   const body =
     await response.json() as
       CallableEnvelope<
@@ -1377,6 +1387,50 @@ async function verifyRetrySafety(): Promise<void> {
   );
 }
 
+// Compare server versions so transient writes that restore an old value are detectable.
+async function snapshotDeletionState(users: EmulatorUser[]) {
+  const versions = new Map<string, string>();
+  async function visit(collection: CollectionReference): Promise<void> {
+    const refs = await collection.listDocuments();
+    if (refs.length === 0) return;
+    const docs = await getFirestore().getAll(...refs);
+    await Promise.all(docs.map(async (doc) => {
+      if (doc.updateTime) {
+        versions.set(doc.ref.path, doc.updateTime.seconds + "." + doc.updateTime.nanoseconds);
+      }
+      await Promise.all((await doc.ref.listCollections()).map(visit));
+    }));
+  }
+  await Promise.all((await getFirestore().listCollections()).map(visit));
+  const [files] = await getStorage().bucket(STORAGE_BUCKET).getFiles();
+  const storage = files.map((file) => {
+    assert(file.metadata.generation !== undefined, "Missing object generation.");
+    return [file.name, file.metadata.generation, file.metadata.metageneration];
+  }).sort(([a], [b]) => String(a).localeCompare(String(b)));
+  const authUsers = await Promise.all(users.map(async (user) => (await getAuth().getUser(user.uid)).toJSON()));
+  return {firestore: [...versions].sort(([a], [b]) => a.localeCompare(b)), storage, authUsers};
+}
+
+async function verifyBoundAccountProtection(target: EmulatorUser, foreign: EmulatorUser): Promise<void> {
+  const before = await snapshotDeletionState([target, foreign]);
+  const mismatch = await sendDeleteAccount(foreign.idToken, {expectedUid: target.uid});
+  nodeAssert.equal(mismatch.status, 400);
+  const wrongUser = await mismatch.json() as {error: {status: string, details: {appCode: string}}};
+  nodeAssert.equal(wrongUser.error.status, "FAILED_PRECONDITION");
+  nodeAssert.equal(wrongUser.error.details.appCode, "account-session-changed");
+
+  const extra = await sendDeleteAccount(target.idToken, {expectedUid: target.uid, unexpected: true});
+  nodeAssert.equal(extra.status, 400);
+  const invalid = await extra.json() as {error: {status: string, details: {appCode: string}}};
+  nodeAssert.equal(invalid.error.status, "INVALID_ARGUMENT");
+  nodeAssert.equal(invalid.error.details.appCode, "invalid-account-deletion");
+
+  const after = await snapshotDeletionState([target, foreign]);
+  nodeAssert.deepEqual(after, before);
+  console.log("BOUND_DELETE_REJECTED actorSwitch=ok unknownField=ok authPreserved=2 firestoreVersions=" +
+    before.firestore.length + " storageVersions=" + before.storage.length);
+}
+
 async function main(): Promise<void> {
   configureEnvironment();
 
@@ -1439,9 +1493,12 @@ async function main(): Promise<void> {
     "=== PHASE D.2B ACCOUNT DELETION E2E ===",
   );
 
+  await verifyBoundAccountProtection(target, foreign);
+
   const result =
     await callDeleteAccount(
       target.idToken,
+      {expectedUid: target.uid},
     );
 
   await verifyDeletion(
@@ -1450,6 +1507,12 @@ async function main(): Promise<void> {
     result,
     publicBefore,
   );
+
+  const legacy = await createUser("phase-d-legacy");
+  const legacyResult = await callDeleteAccount(legacy.idToken);
+  assert(legacyResult.summary.authenticationDeleted, "Legacy confirmation must delete the authenticated user.");
+  await nodeAssert.rejects(getAuth().getUser(legacy.uid), {code: "auth/user-not-found"});
+  console.log("BOUND_DELETE_ACCEPTED exactCaller=ok legacyConfirmation=ok");
 
   await verifyRetrySafety();
 

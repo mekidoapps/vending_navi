@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_failure.dart';
+import '../../auth/application/providers/account_session_scope.dart';
 import '../domain/models/machine_report_draft.dart';
 import 'machine_report_state.dart';
 import 'providers/machine_report_providers.dart';
@@ -12,8 +13,11 @@ final machineReportControllerProvider =
     );
 
 final class MachineReportController extends Notifier<MachineReportState> {
+  late AccountSessionIdentity _owner;
+
   @override
   MachineReportState build() {
+    _owner = ref.watch(accountSessionScopeProvider);
     return MachineReportState.initial();
   }
 
@@ -52,6 +56,17 @@ final class MachineReportController extends Notifier<MachineReportState> {
       return false;
     }
 
+    final owner = _owner;
+    if (!ref.read(accountSessionScopeProvider.notifier).isCurrent(owner)) {
+      return false;
+    }
+    if (owner.uid == null) {
+      state = state.copyWith(
+        failure: const AuthenticationFailure(),
+        clearResult: true,
+      );
+      return false;
+    }
     final draft = state.draft;
 
     if (draft == null) {
@@ -77,6 +92,10 @@ final class MachineReportController extends Notifier<MachineReportState> {
         .read(machineReportRepositoryProvider)
         .submitReport(requestId: requestId, draft: draft);
 
+    if (!ref.mounted ||
+        !ref.read(accountSessionScopeProvider.notifier).isCurrent(owner)) {
+      return false;
+    }
     final failure = result.failureOrNull;
 
     if (failure != null) {

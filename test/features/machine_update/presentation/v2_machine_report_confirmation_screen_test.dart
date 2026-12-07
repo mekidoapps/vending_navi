@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vending_app/core/result/app_result.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
+import 'package:vending_app/features/content_blocking/application/blocked_content_state.dart';
+import 'package:vending_app/features/machine_update/application/machine_report_controller.dart';
+import 'package:vending_app/features/machine_update/application/providers/machine_report_providers.dart';
+import 'package:vending_app/features/machine_update/domain/models/machine_report_category.dart';
+import 'package:vending_app/features/machine_update/domain/models/machine_report_draft.dart';
+import 'package:vending_app/features/machine_update/domain/models/machine_report_result.dart';
+import 'package:vending_app/features/machine_update/domain/repositories/machine_report_repository.dart';
+import 'package:vending_app/features/machine_update/presentation/v2_machine_report_confirmation_screen.dart';
+import 'package:vending_app/features/vending_machine/domain/value_objects/vending_machine_id.dart';
 
-import '../../../../lib/core/result/app_result.dart';
-import '../../../../lib/features/machine_update/application/machine_report_controller.dart';
-import '../../../../lib/features/machine_update/application/providers/machine_report_providers.dart';
-import '../../../../lib/features/content_blocking/application/blocked_content_state.dart';
-import '../../../../lib/features/machine_update/domain/models/machine_report_category.dart';
-import '../../../../lib/features/machine_update/domain/models/machine_report_draft.dart';
-import '../../../../lib/features/machine_update/domain/models/machine_report_result.dart';
-import '../../../../lib/features/machine_update/domain/repositories/machine_report_repository.dart';
-import '../../../../lib/features/machine_update/presentation/v2_machine_report_confirmation_screen.dart';
-import '../../../../lib/features/vending_machine/domain/value_objects/vending_machine_id.dart';
+import '../../../support/session_test_auth.dart';
 
 void main() {
   testWidgets('report confirmation submits and explains moderation', (
@@ -22,6 +24,7 @@ void main() {
 
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         machineReportRepositoryProvider.overrideWithValue(repository),
         blockedContentGatewayProvider.overrideWithValue(_ContentBlockGateway()),
       ],

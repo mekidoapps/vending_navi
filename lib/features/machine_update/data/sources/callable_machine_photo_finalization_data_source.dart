@@ -1,4 +1,4 @@
-import 'package:cloud_functions/cloud_functions.dart';
+import '../../../auth/application/providers/account_bound_functions.dart';
 
 import 'machine_photo_finalization_data_source.dart';
 
@@ -8,14 +8,13 @@ final class CallableMachinePhotoFinalizationDataSource
 
   static const String functionName = 'addVendingMachinePhoto';
 
-  final FirebaseFunctions _functions;
+  final AccountBoundFunctions _functions;
 
   @override
   Future<Map<String, Object?>> addVendingMachinePhoto(
     Map<String, Object?> request,
   ) async {
-    final callable = _functions.httpsCallable(functionName);
-    final response = await callable.call<Object?>(request);
+    final response = await _functions.call<Object?>(functionName, request);
     final data = response.data;
 
     if (data is! Map) {

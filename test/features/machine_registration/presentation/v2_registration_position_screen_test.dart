@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
 import 'package:vending_app/features/location/application/providers/location_service_provider.dart';
 import 'package:vending_app/features/location/domain/entities/app_location_permission.dart';
 import 'package:vending_app/features/location/domain/entities/current_location.dart';
@@ -11,13 +12,53 @@ import 'package:vending_app/features/machine_registration/presentation/v2_regist
 import 'package:vending_app/core/result/app_result.dart';
 import 'package:vending_app/features/vending_machine/domain/value_objects/geo_coordinate.dart';
 
+import '../../../support/session_test_auth.dart';
+
 void main() {
+  testWidgets('前の利用者の地図移動完了は次の登録座標に書き込まない', (tester) async {
+    final auth = SessionTestAuth('A');
+    final container = ProviderContainer(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(auth),
+        locationServiceProvider.overrideWithValue(_FakeLocationService()),
+      ],
+    );
+    addTearDown(auth.close);
+    addTearDown(container.dispose);
+    late ValueChanged<LatLng> move;
+    late VoidCallback idle;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: V2RegistrationPositionScreen(
+            autoLocate: false,
+            mapBuilder: (_, _, onMove, onIdle) {
+              move = onMove;
+              idle = onIdle;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    move(const LatLng(35, 139));
+    auth.switchTo('B');
+    idle();
+    await tester.pumpAndSettle();
+    expect(
+      container.read(machineRegistrationControllerProvider).draft.location,
+      isNull,
+    );
+  });
   testWidgets('地図中心を選ぶと次へ進める', (WidgetTester tester) async {
     var continued = false;
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth()),
           locationServiceProvider.overrideWithValue(_FakeLocationService()),
         ],
         child: MaterialApp(
@@ -72,6 +113,7 @@ void main() {
       UncontrolledProviderScope(
         container: container = ProviderContainer(
           overrides: [
+            authRepositoryProvider.overrideWithValue(SessionTestAuth()),
             locationServiceProvider.overrideWithValue(_FakeLocationService()),
           ],
         ),

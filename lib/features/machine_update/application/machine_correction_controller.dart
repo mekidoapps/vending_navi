@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_failure.dart';
+import '../../auth/application/providers/account_session_scope.dart';
 import '../domain/models/machine_correction_draft.dart';
 import 'machine_correction_state.dart';
 import 'providers/machine_correction_providers.dart';
@@ -13,8 +14,11 @@ final machineCorrectionControllerProvider =
 
 final class MachineCorrectionController
     extends Notifier<MachineCorrectionState> {
+  late AccountSessionIdentity _owner;
+
   @override
   MachineCorrectionState build() {
+    _owner = ref.watch(accountSessionScopeProvider);
     return MachineCorrectionState.initial();
   }
 
@@ -51,6 +55,17 @@ final class MachineCorrectionController
       return false;
     }
 
+    final owner = _owner;
+    if (!ref.read(accountSessionScopeProvider.notifier).isCurrent(owner)) {
+      return false;
+    }
+    if (owner.uid == null) {
+      state = state.copyWith(
+        failure: const AuthenticationFailure(),
+        clearResult: true,
+      );
+      return false;
+    }
     final draft = state.draft;
 
     if (draft == null || !draft.hasChanges) {
@@ -76,6 +91,10 @@ final class MachineCorrectionController
         .read(machineCorrectionRepositoryProvider)
         .submitCorrection(requestId: requestId, draft: draft);
 
+    if (!ref.mounted ||
+        !ref.read(accountSessionScopeProvider.notifier).isCurrent(owner)) {
+      return false;
+    }
     final failure = result.failureOrNull;
 
     if (failure != null) {

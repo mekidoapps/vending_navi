@@ -11,6 +11,7 @@ import '../../favorite_products/application/favorite_products_controller.dart';
 import '../../favorite_products/presentation/v2_favorite_products_card.dart';
 import '../../content_blocking/application/blocked_content_state.dart';
 import '../../auth/application/providers/auth_providers.dart';
+import '../../auth/application/providers/account_session_scope.dart';
 import '../application/v2_my_page_controller.dart';
 import '../application/v2_my_page_state.dart';
 
@@ -185,6 +186,7 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
       return;
     }
 
+    final identity = ref.read(accountSessionScopeProvider);
     var editedDisplayName = state.editableDisplayName;
 
     final result = await showDialog<String>(
@@ -228,7 +230,9 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
       },
     );
 
-    if (result == null || !mounted) {
+    if (result == null ||
+        !mounted ||
+        !ref.read(accountSessionScopeProvider.notifier).isCurrent(identity)) {
       return;
     }
 
@@ -236,7 +240,9 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
         .read(v2MyPageControllerProvider.notifier)
         .saveDisplayName(result);
 
-    if (!mounted || !success) {
+    if (!mounted ||
+        !success ||
+        !ref.read(accountSessionScopeProvider.notifier).isCurrent(identity)) {
       return;
     }
 
@@ -248,6 +254,7 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
   }
 
   Future<void> _confirmSignOut() async {
+    final identity = ref.read(accountSessionScopeProvider);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -273,13 +280,20 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
       },
     );
 
-    if (confirmed != true || !mounted) {
+    if (confirmed != true ||
+        !mounted ||
+        !ref.read(accountSessionScopeProvider.notifier).isCurrent(identity)) {
       return;
     }
 
-    await ref.read(v2MyPageControllerProvider.notifier).signOut();
+    final success = await ref
+        .read(v2MyPageControllerProvider.notifier)
+        .signOut();
 
-    if (widget.enableFavoriteProducts) {
+    if (mounted &&
+        success &&
+        widget.enableFavoriteProducts &&
+        !ref.read(authRepositoryProvider).currentSession.isAuthenticated) {
       ref.read(favoriteProductsControllerProvider.notifier).clearForGuest();
     }
   }
@@ -307,8 +321,11 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
         currentState.isDeletingAccount) {
       return;
     }
+    final identity = ref.read(accountSessionScopeProvider);
     final expectedUid = currentState.user!.uid;
-    if (!_isSameDeletionAccount(expectedUid)) return;
+    if (expectedUid != identity.uid || !_isSameDeletionAccount(identity)) {
+      return;
+    }
 
     final proceed = await showDialog<bool>(
       context: context,
@@ -342,13 +359,13 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
       },
     );
 
-    if (proceed != true || !mounted || !_isSameDeletionAccount(expectedUid)) {
+    if (proceed != true || !mounted || !_isSameDeletionAccount(identity)) {
       return;
     }
 
-    final reauthenticated = await _reauthenticateForAccountDeletion();
+    final reauthenticated = await _reauthenticateForAccountDeletion(identity);
 
-    if (!reauthenticated || !mounted || !_isSameDeletionAccount(expectedUid)) {
+    if (!reauthenticated || !mounted || !_isSameDeletionAccount(identity)) {
       return;
     }
 
@@ -388,7 +405,7 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
 
     if (finalConfirmed != true ||
         !mounted ||
-        !_isSameDeletionAccount(expectedUid)) {
+        !_isSameDeletionAccount(identity)) {
       return;
     }
 
@@ -400,6 +417,10 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
       return;
     }
     if (!success) {
+      if (ref.read(authRepositoryProvider).currentSession.isAuthenticated &&
+          !ref.read(accountSessionScopeProvider.notifier).isCurrent(identity)) {
+        return;
+      }
       final failure = ref.read(v2MyPageControllerProvider).failure;
       if (failure != null) {
         ScaffoldMessenger.of(
@@ -409,6 +430,7 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
       return;
     }
 
+    if (ref.read(authRepositoryProvider).currentSession.isAuthenticated) return;
     if (widget.enableFavoriteProducts) {
       ref.read(favoriteProductsControllerProvider.notifier).clearForGuest();
     }
@@ -421,10 +443,9 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
     ).showSnackBar(const SnackBar(content: Text('アカウントを削除しました')));
   }
 
-  bool _isSameDeletionAccount(String expectedUid) {
+  bool _isSameDeletionAccount(AccountSessionIdentity identity) {
     if (!mounted) return false;
-    if (ref.read(authRepositoryProvider).currentSession.userOrNull?.uid ==
-        expectedUid) {
+    if (ref.read(accountSessionScopeProvider.notifier).isCurrent(identity)) {
       return true;
     }
     ScaffoldMessenger.of(context).showSnackBar(
@@ -435,7 +456,9 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
     return false;
   }
 
-  Future<bool> _reauthenticateForAccountDeletion() async {
+  Future<bool> _reauthenticateForAccountDeletion(
+    AccountSessionIdentity identity,
+  ) async {
     final state = ref.read(v2MyPageControllerProvider);
     final providers = state.user?.providerIds ?? const <String>[];
 
@@ -498,6 +521,7 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
       return false;
     }
 
+    if (!_isSameDeletionAccount(identity)) return false;
     if (method == 'google') {
       return ref
           .read(v2MyPageControllerProvider.notifier)
@@ -543,7 +567,7 @@ class _V2MyPageScreenState extends ConsumerState<V2MyPageScreen> {
       },
     );
 
-    if (input == null || !mounted) {
+    if (input == null || !mounted || !_isSameDeletionAccount(identity)) {
       return false;
     }
 

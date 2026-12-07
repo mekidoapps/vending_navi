@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
 import 'package:vending_app/core/errors/app_failure.dart';
 import 'package:vending_app/core/result/app_result.dart';
 import 'package:vending_app/features/home_map/presentation/v2_home_map_screen.dart';
@@ -15,11 +16,14 @@ import 'package:vending_app/features/product_master/domain/value_objects/master_
 import 'package:vending_app/features/product_search/application/providers/product_search_providers.dart';
 import 'package:vending_app/features/product_search/domain/services/product_candidate_search_service.dart';
 
+import '../../../support/session_test_auth.dart';
+
 void main() {
   testWidgets('探すからパネルを開き商品選択後に小ラベルを残す', (WidgetTester tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
           locationServiceProvider.overrideWithValue(_FakeLocationService()),
           productCandidateSearchServiceProvider.overrideWithValue(
             ProductCandidateSearchService(
@@ -76,6 +80,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
           locationServiceProvider.overrideWithValue(_FakeLocationService()),
         ],
         child: MaterialApp(

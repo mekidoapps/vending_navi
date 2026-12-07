@@ -3,11 +3,14 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
 import 'package:vending_app/features/machine_registration/application/registration_photo_controller.dart';
 import 'package:vending_app/features/machine_registration/application/providers/machine_registration_providers.dart';
 import 'package:vending_app/features/machine_registration/domain/services/registration_photo_capture_source.dart';
 import 'package:vending_app/features/machine_registration/domain/services/registration_photo_exception.dart';
 import 'package:vending_app/features/machine_registration/presentation/v2_registration_photo_screen.dart';
+
+import '../../../support/session_test_auth.dart';
 
 void main() {
   for (final opened in [true, false]) {
@@ -20,6 +23,7 @@ void main() {
         );
         final container = ProviderContainer(
           overrides: [
+            authRepositoryProvider.overrideWithValue(SessionTestAuth()),
             registrationPhotoCaptureSourceProvider.overrideWithValue(source),
             registrationCameraSettingsProvider.overrideWithValue(() async {
               settingsCalls++;
@@ -66,6 +70,7 @@ void main() {
     (tester) async {
       final container = ProviderContainer(
         overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth()),
           registrationPhotoCaptureSourceProvider.overrideWithValue(
             _DeniedSource(RegistrationPhotoErrorCode.cameraRestricted),
           ),

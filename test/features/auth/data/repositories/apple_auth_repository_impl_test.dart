@@ -2,10 +2,34 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vending_app/features/auth/data/confirmed_deleted_accounts.dart';
 import 'package:vending_app/features/auth/data/repositories/apple_auth_repository_impl.dart';
 import 'package:vending_app/features/auth/data/sources/apple_auth_client.dart';
 
 void main() {
+  for (final confirmed in [false, true]) {
+    test(
+      'fresh apple credentials can recover uncertainty but cannot reopen a confirmed deletion, confirmed=$confirmed',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'v2.accountDeletion.pending.apple-user': true,
+          if (confirmed) 'v2.accountDeletion.confirmed.apple-user': true,
+        });
+        final deleted = ConfirmedDeletedAccounts(
+          await SharedPreferences.getInstance(),
+        );
+        final repository = AppleAuthRepositoryImpl(
+          _Client(),
+          deletedAccounts: deleted,
+        );
+        final result = await repository.signIn();
+        expect(result.isSuccess, !confirmed);
+        expect(deleted.contains('apple-user'), confirmed);
+      },
+    );
+  }
+
   test(
     'Apple sign-in does not require a returned email/name; repeat login works',
     () async {

@@ -6,8 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vending_app/core/result/app_result.dart';
 import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
-import 'package:vending_app/features/auth/domain/entities/auth_session.dart';
-import 'package:vending_app/features/auth/domain/repositories/auth_repository.dart';
+import '../../../support/session_test_auth.dart';
 import 'package:vending_app/features/content_blocking/application/blocked_content_state.dart';
 import 'package:vending_app/features/product_master/domain/value_objects/master_id.dart';
 import 'package:vending_app/features/vending_machine/application/models/vending_machine_detail_data.dart';
@@ -40,13 +39,13 @@ void main() {
       expect(route.photoId, 'p_0123456789abcdef0123456789abcd');
       expect(route.productId, isNull);
 
-    route.router.pop();
+      route.router.pop();
       await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const Key('photoActions_p_0123456789abcdef0123456789abcd')),
       );
       await tester.pumpAndSettle();
-    await tester.tap(find.text('この投稿者のコンテンツを非表示').last);
+      await tester.tap(find.text('この投稿者のコンテンツを非表示').last);
       await tester.pumpAndSettle();
       expect(
         gateway.changes.single,
@@ -116,11 +115,11 @@ void main() {
       expect(route.productId, 'product_a');
       expect(route.photoId, isNull);
 
-    await _pump(tester, gateway: gateway);
-    await _reveal(tester, find.byKey(const Key('productActions_product_a')));
-    await tester.tap(find.byKey(const Key('productActions_product_a')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('この投稿者のコンテンツを非表示').last);
+      await _pump(tester, gateway: gateway);
+      await _reveal(tester, find.byKey(const Key('productActions_product_a')));
+      await tester.tap(find.byKey(const Key('productActions_product_a')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('この投稿者のコンテンツを非表示').last);
       await tester.pumpAndSettle();
       expect(
         gateway.changes.single,
@@ -187,8 +186,9 @@ Future<void> _pump(
   route?.router = router;
   await tester.pumpWidget(
     ProviderScope(
+      key: UniqueKey(),
       overrides: [
-        authRepositoryProvider.overrideWithValue(_AuthRepository()),
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         blockedContentGatewayProvider.overrideWithValue(gateway),
         vendingMachineDetailProvider(data.machine.id).overrideWithValue(
           AsyncValue<AppResult<VendingMachineDetailData>>.data(
@@ -204,7 +204,11 @@ Future<void> _pump(
 }
 
 Future<void> _reveal(WidgetTester tester, Finder finder) async {
-  await tester.fling(find.byType(Scrollable).first, const Offset(0, -500), 1000);
+  await tester.fling(
+    find.byType(Scrollable).first,
+    const Offset(0, -500),
+    1000,
+  );
   await tester.pumpAndSettle();
   await tester.ensureVisible(finder);
   await tester.pump();
@@ -316,31 +320,4 @@ final class _RouteCapture {
   String? machineId;
   String? photoId;
   String? productId;
-}
-
-final class _AuthRepository implements AuthRepository {
-  @override
-  AuthSession get currentSession => const GuestAuthSession();
-  @override
-  Stream<AuthSession> watchSession() =>
-      Stream<AuthSession>.value(const GuestAuthSession());
-  @override
-  Future<AppResult<AuthSession>> registerWithEmail({
-    required String email,
-    required String password,
-  }) => throw UnimplementedError();
-  @override
-  Future<AppResult<bool>> reauthenticateWithPassword({
-    required String password,
-  }) => throw UnimplementedError();
-  @override
-  Future<AppResult<bool>> sendPasswordResetEmail({required String email}) =>
-      throw UnimplementedError();
-  @override
-  Future<AppResult<AuthSession>> signInWithEmail({
-    required String email,
-    required String password,
-  }) => throw UnimplementedError();
-  @override
-  Future<AppResult<AuthSession>> signOut() => throw UnimplementedError();
 }

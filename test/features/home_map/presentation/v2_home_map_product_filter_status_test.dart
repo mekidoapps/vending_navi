@@ -4,8 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:vending_app/core/result/app_result.dart';
 import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
-import 'package:vending_app/features/auth/domain/entities/auth_session.dart';
+import 'package:vending_app/features/home_map/application/providers/vending_machine_map_providers.dart';
+import 'package:vending_app/features/home_map/application/vending_machine_map_controller.dart';
+import 'package:vending_app/features/home_map/domain/repositories/vending_machine_map_repository.dart';
 import 'package:vending_app/features/home_map/presentation/v2_home_map_screen.dart';
+import 'package:vending_app/features/vending_machine/domain/entities/vending_machine.dart';
 import 'package:vending_app/features/location/application/providers/location_service_provider.dart';
 import 'package:vending_app/features/location/domain/entities/app_location_permission.dart';
 import 'package:vending_app/features/location/domain/entities/current_location.dart';
@@ -23,6 +26,8 @@ import 'package:vending_app/features/product_search/domain/repositories/machine_
 import 'package:vending_app/features/home_map/domain/value_objects/map_viewport_bounds.dart';
 import 'package:vending_app/features/product_master/domain/value_objects/master_id.dart';
 
+import '../../../support/session_test_auth.dart';
+
 void main() {
   testWidgets(
     '商品・ジャンル解除でカメラを動かさずOSMピンを復帰する',
@@ -30,9 +35,7 @@ void main() {
       final source = _SingleOsmPoint();
       final container = ProviderContainer(
         overrides: [
-          authSessionChangesProvider.overrideWith(
-            (_) => Stream.value(const GuestAuthSession()),
-          ),
+          authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
           locationServiceProvider.overrideWithValue(_FakeLocationService()),
           osmMapRepositoryProvider.overrideWithValue(OsmMapRepository(source)),
         ],
@@ -90,6 +93,107 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );
 
+  testWidgets('位置情報を拒否したまま商品・ジャンルの絞り込みを解除できる', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
+        locationServiceProvider.overrideWithValue(
+          _FakeLocationService(permission: AppLocationPermission.denied),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: V2HomeMapScreen(mapBuilder: (_) => const SizedBox()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('現在地の利用が許可されていません'), findsOneWidget);
+    container
+        .read(productSearchSelectionControllerProvider.notifier)
+        .select(ProductMasterFixture.products.first);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('clearSelectedProduct')));
+    await tester.pump();
+    expect(container.read(productSearchSelectionControllerProvider), isNull);
+    container
+        .read(genreSearchSelectionControllerProvider.notifier)
+        .select(ProductGenre.greenTea);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('clearSelectedGenre')));
+    await tester.pumpAndSettle();
+    expect(container.read(genreSearchSelectionControllerProvider), isNull);
+    expect(find.text('現在地の利用が許可されていません'), findsOneWidget);
+  });
+
+  testWidgets(
+    '投稿機0件でもOSMの読込失敗は空とせず、手動再試行でピンに復帰する',
+    (tester) async {
+      final source = _SingleOsmPoint()..fail = true;
+      final machines = _EmptyMapRepository();
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
+          vendingMachineMapRepositoryProvider.overrideWithValue(machines),
+          osmMapRepositoryProvider.overrideWithValue(OsmMapRepository(source)),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: V2HomeMapScreen(autoLocate: false)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      tester.widget<GoogleMap>(find.byType(GoogleMap)).onMapCreated!(
+        _StationaryMap(),
+      );
+      final bounds = MapViewportBounds(
+        south: 35.6630,
+        west: 139.7153,
+        north: 35.6634,
+        east: 139.7159,
+      );
+      await container
+          .read(vendingMachineMapControllerProvider.notifier)
+          .loadViewport(bounds);
+      await container.read(osmMapControllerProvider.notifier).load(bounds, 16);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mapMachineEmpty')), findsNothing);
+      final error = find.byKey(const Key('mapOsmError'));
+      expect(error, findsOneWidget);
+      source.fail = false;
+      await tester.tap(find.descendant(of: error, matching: find.text('再試行')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mapOsmError')), findsNothing);
+      expect(find.byKey(const Key('mapMachineEmpty')), findsNothing);
+      expect(
+        tester
+            .widget<GoogleMap>(find.byType(GoogleMap))
+            .markers
+            .map((m) => m.markerId.value),
+        contains('osm-test'),
+      );
+      await container.read(osmMapControllerProvider.notifier).load(bounds, 10);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<GoogleMap>(find.byType(GoogleMap))
+            .markers
+            .map((m) => m.markerId.value),
+        contains('osm-cell-summary'),
+      );
+      expect(find.byKey(const Key('mapMachineEmpty')), findsNothing);
+      expect(machines.reads, 1);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
+
   testWidgets('商品検索0件時に範囲内0件案内を表示する', (WidgetTester tester) async {
     final boss = ProductMasterFixture.products.firstWhere(
       (product) => product.id.value == 'suntory_boss_black',
@@ -97,9 +201,7 @@ void main() {
 
     final container = ProviderContainer(
       overrides: [
-        authSessionChangesProvider.overrideWith(
-          (ref) => Stream<AuthSession>.value(const GuestAuthSession()),
-        ),
+        authRepositoryProvider.overrideWithValue(SessionTestAuth(null)),
         locationServiceProvider.overrideWithValue(_FakeLocationService()),
         machineProductIndexRepositoryProvider.overrideWithValue(
           _EmptyIndexRepository(),
@@ -156,10 +258,23 @@ final class _EmptyIndexRepository implements MachineProductIndexRepository {
   }
 }
 
+final class _EmptyMapRepository implements VendingMachineMapRepository {
+  int reads = 0;
+  @override
+  Future<AppResult<List<VendingMachine>>> getMachinesInViewport(
+    MapViewportBounds bounds,
+  ) async {
+    reads++;
+    return const AppResult.success([]);
+  }
+}
+
 final class _FakeLocationService implements LocationService {
+  _FakeLocationService({this.permission = AppLocationPermission.whileInUse});
+  final AppLocationPermission permission;
   @override
   Future<AppLocationPermission> checkPermission() async {
-    return AppLocationPermission.whileInUse;
+    return permission;
   }
 
   @override
@@ -185,18 +300,39 @@ final class _FakeLocationService implements LocationService {
 
   @override
   Future<AppLocationPermission> requestPermission() async {
-    return AppLocationPermission.whileInUse;
+    return permission;
   }
 }
 
 final class _SingleOsmPoint extends Fake implements OsmMapSource {
   int reads = 0;
+  bool fail = false;
+
+  @override
+  Future<List<OsmAggregateCell>> fetchAggregate({
+    required int precision,
+    required String geohashPrefix,
+    required int limit,
+  }) async => const [
+    OsmAggregateCell(
+      cellId: 'summary',
+      count: 2,
+      latitude: 35.6632,
+      longitude: 139.7155,
+      south: 35.6630,
+      west: 139.7153,
+      north: 35.6634,
+      east: 139.7159,
+    ),
+  ];
+
   @override
   Future<List<OsmMapPoint>> fetchPoints({
     required String geohashPrefix,
     required int limit,
   }) async {
     reads++;
+    if (fail) throw StateError('offline');
     return const [
       OsmMapPoint(sourceId: 'test', latitude: 35.6632, longitude: 139.7155),
     ];

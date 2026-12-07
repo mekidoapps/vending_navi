@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vending_app/features/auth/data/confirmed_deleted_accounts.dart';
 import 'package:vending_app/features/auth/data/dto/auth_user_dto.dart';
 import 'package:vending_app/features/auth/data/repositories/google_auth_repository_impl.dart';
 import 'package:vending_app/features/auth/data/sources/google_firebase_auth_client.dart';
@@ -8,6 +10,34 @@ import 'package:vending_app/features/auth/data/sources/google_sign_in_client.dar
 import 'package:vending_app/features/auth/domain/entities/google_sign_in_outcome.dart';
 
 void main() {
+  for (final confirmed in [false, true]) {
+    test(
+      'fresh google credentials can recover uncertainty but cannot reopen a confirmed deletion, confirmed=$confirmed',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'v2.accountDeletion.pending.google_user': true,
+          if (confirmed) 'v2.accountDeletion.confirmed.google_user': true,
+        });
+        final deleted = ConfirmedDeletedAccounts(
+          await SharedPreferences.getInstance(),
+        );
+        final repository = GoogleAuthRepositoryImpl(
+          googleSignInClient: _FakeGoogleSignInClient(
+            tokens: const GoogleSignInTokens(
+              idToken: 'test',
+              accessToken: 'test',
+            ),
+          ),
+          firebaseAuthClient: _FakeGoogleFirebaseAuthClient(),
+          deletedAccounts: deleted,
+        );
+        final result = await repository.signIn();
+        expect(result.isSuccess, !confirmed);
+        expect(deleted.contains('google_user'), confirmed);
+      },
+    );
+  }
+
   test('account chooser cancelはCancelled outcomeになる', () async {
     final repository = GoogleAuthRepositoryImpl(
       googleSignInClient: _FakeGoogleSignInClient(),

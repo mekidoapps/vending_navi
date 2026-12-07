@@ -7,6 +7,7 @@ import '../../../shared/widgets/beverage_art.dart';
 import '../../../app/theme/v2_spacing.dart';
 import '../../product_master/domain/entities/manufacturer.dart';
 import '../../product_master/domain/entities/product.dart';
+import '../application/draft_session.dart';
 import '../application/machine_registration_controller.dart';
 import '../application/registration_photo_recognition_controller.dart';
 import '../application/registration_photo_recognition_state.dart';
@@ -34,6 +35,7 @@ class V2RegistrationPhotoCandidatesScreen extends ConsumerStatefulWidget {
 class _V2RegistrationPhotoCandidatesScreenState
     extends ConsumerState<V2RegistrationPhotoCandidatesScreen> {
   bool _started = false;
+  late final bool Function() _ownsCandidates;
 
   @override
   void didChangeDependencies() {
@@ -42,9 +44,10 @@ class _V2RegistrationPhotoCandidatesScreenState
       return;
     }
     _started = true;
+    _ownsCandidates = captureDraftAction(ref);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
+      if (!_ownsCandidates()) {
         return;
       }
 
@@ -113,6 +116,7 @@ class _V2RegistrationPhotoCandidatesScreenState
   Future<void> _showManufacturerPicker(
     RegistrationPhotoRecognitionState state,
   ) async {
+    if (!_ownsCandidates()) return;
     final controller = ref.read(
       registrationPhotoRecognitionControllerProvider.notifier,
     );
@@ -145,6 +149,7 @@ class _V2RegistrationPhotoCandidatesScreenState
                     ? const Icon(Icons.check)
                     : null,
                 onTap: () {
+                  if (!_ownsCandidates()) return;
                   controller.selectManufacturer(null);
                   Navigator.of(sheetContext).pop();
                 },
@@ -160,6 +165,7 @@ class _V2RegistrationPhotoCandidatesScreenState
                       ? const Icon(Icons.check)
                       : null,
                   onTap: () {
+                    if (!_ownsCandidates()) return;
                     controller.selectManufacturer(manufacturer.id.value);
                     Navigator.of(sheetContext).pop();
                   },
@@ -174,6 +180,7 @@ class _V2RegistrationPhotoCandidatesScreenState
   Future<void> _showProductPicker(
     RegistrationPhotoRecognitionState state,
   ) async {
+    if (!_ownsCandidates()) return;
     var working = <String>{...state.selectedProductIds};
 
     final result = await showModalBottomSheet<Set<String>>(
@@ -247,7 +254,7 @@ class _V2RegistrationPhotoCandidatesScreenState
       },
     );
 
-    if (result != null) {
+    if (result != null && _ownsCandidates()) {
       ref
           .read(registrationPhotoRecognitionControllerProvider.notifier)
           .replaceSelectedProducts(result);
@@ -255,6 +262,7 @@ class _V2RegistrationPhotoCandidatesScreenState
   }
 
   void _saveCandidates(RegistrationPhotoRecognitionState state) {
+    if (!_ownsCandidates()) return;
     Manufacturer? selectedManufacturer;
     for (final manufacturer in state.manufacturers) {
       if (manufacturer.id.value == state.selectedManufacturerId) {

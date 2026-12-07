@@ -3,8 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vending_app/core/result/app_result.dart';
 import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
-import 'package:vending_app/features/auth/domain/entities/auth_session.dart';
-import 'package:vending_app/features/auth/domain/repositories/auth_repository.dart';
 import 'package:vending_app/features/content_blocking/application/blocked_content_state.dart';
 import 'package:vending_app/features/machine_update/application/machine_report_controller.dart';
 import 'package:vending_app/features/machine_update/application/providers/machine_report_providers.dart';
@@ -15,7 +13,32 @@ import 'package:vending_app/features/machine_update/domain/repositories/machine_
 import 'package:vending_app/features/machine_update/presentation/v2_machine_report_confirmation_screen.dart';
 import 'package:vending_app/features/vending_machine/domain/value_objects/vending_machine_id.dart';
 
+import '../../../support/session_test_auth.dart';
+
 void main() {
+  testWidgets('another user cannot confirm an open post-report block dialog', (
+    tester,
+  ) async {
+    final auth = SessionTestAuth('a');
+    addTearDown(auth.close);
+    final gateway = _Gateway(mode: ContentBlockMode.actor);
+    final harness = await _pump(
+      tester,
+      gateway: gateway,
+      draft: _draft(),
+      auth: auth,
+    );
+    await _submit(tester);
+    expect(find.byKey(const Key('reportBlockConfirmButton')), findsOneWidget);
+    auth.switchTo('b');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reportBlockConfirmButton')));
+    await tester.pumpAndSettle();
+    expect(gateway.changes, isEmpty);
+    expect(harness.completed, 0);
+    expect(_result(harness.container), isNull);
+  });
+
   testWidgets(
     'machine report keeps success and blocks the same target in actor mode',
     (tester) async {
@@ -224,10 +247,11 @@ Future<_Harness> _pump(
   WidgetTester tester, {
   required _Gateway gateway,
   required MachineReportDraft draft,
+  SessionTestAuth? auth,
 }) async {
   final container = ProviderContainer(
     overrides: [
-      authRepositoryProvider.overrideWithValue(_GuestAuthRepository()),
+      authRepositoryProvider.overrideWithValue(auth ?? SessionTestAuth()),
       machineReportRepositoryProvider.overrideWithValue(_SuccessRepository()),
       blockedContentGatewayProvider.overrideWithValue(gateway),
     ],
@@ -355,31 +379,4 @@ final class _Target {
       other.productId == productId;
   @override
   int get hashCode => Object.hash(type, machineId, photoId, productId);
-}
-
-final class _GuestAuthRepository implements AuthRepository {
-  @override
-  AuthSession get currentSession => const GuestAuthSession();
-  @override
-  Stream<AuthSession> watchSession() =>
-      Stream<AuthSession>.value(const GuestAuthSession());
-  @override
-  Future<AppResult<AuthSession>> registerWithEmail({
-    required String email,
-    required String password,
-  }) => throw UnimplementedError();
-  @override
-  Future<AppResult<bool>> reauthenticateWithPassword({
-    required String password,
-  }) => throw UnimplementedError();
-  @override
-  Future<AppResult<bool>> sendPasswordResetEmail({required String email}) =>
-      throw UnimplementedError();
-  @override
-  Future<AppResult<AuthSession>> signInWithEmail({
-    required String email,
-    required String password,
-  }) => throw UnimplementedError();
-  @override
-  Future<AppResult<AuthSession>> signOut() => throw UnimplementedError();
 }

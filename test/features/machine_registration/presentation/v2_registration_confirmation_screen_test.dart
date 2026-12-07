@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vending_app/core/result/app_result.dart';
+import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
 import 'package:vending_app/features/machine_registration/application/machine_registration_controller.dart';
 import 'package:vending_app/features/machine_registration/application/manufacturer_selection_controller.dart';
 import 'package:vending_app/features/machine_registration/presentation/v2_registration_confirmation_screen.dart';
@@ -11,11 +12,14 @@ import 'package:vending_app/features/product_master/domain/repositories/manufact
 import 'package:vending_app/features/product_master/domain/value_objects/master_id.dart';
 import 'package:vending_app/features/vending_machine/domain/value_objects/geo_coordinate.dart';
 
+import '../../../support/session_test_auth.dart';
+
 void main() {
   testWidgets('メーカー簡単登録の内容を確認できる', (WidgetTester tester) async {
     final manufacturer = _manufacturer();
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         manufacturerRepositoryProvider.overrideWithValue(
           _FakeManufacturerRepository(<Manufacturer>[manufacturer]),
         ),
@@ -72,6 +76,7 @@ void main() {
   testWidgets('メーカー不明は位置のみ登録として表示する', (WidgetTester tester) async {
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         manufacturerRepositoryProvider.overrideWithValue(
           const _FakeManufacturerRepository(<Manufacturer>[]),
         ),
@@ -116,6 +121,7 @@ void main() {
 
     final container = ProviderContainer(
       overrides: [
+        authRepositoryProvider.overrideWithValue(SessionTestAuth()),
         manufacturerRepositoryProvider.overrideWithValue(
           _FakeManufacturerRepository(<Manufacturer>[manufacturer]),
         ),
