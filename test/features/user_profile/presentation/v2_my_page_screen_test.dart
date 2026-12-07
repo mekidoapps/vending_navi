@@ -281,6 +281,8 @@ void main() {
     expect(authRepository.lastPassword, 'secret');
     expect(deletionRepository.callCount, 1);
     expect(find.byKey(const Key('v2MyPageGuestView')), findsOneWidget);
+    expect(find.text('アカウントを削除しました'), findsOneWidget);
+    expect(tester.widget<ListView>(find.byType(ListView)).controller!.offset, 0);
   });
 
   testWidgets('Google本人確認後にアカウントを削除してGuestへ戻る', (WidgetTester tester) async {
