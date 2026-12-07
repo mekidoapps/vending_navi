@@ -35,6 +35,8 @@ FOCUSED_TESTS = (
     "test/features/auth/application/google_auth_controller_test.dart",
     "test/features/auth/data/firebase_apple_auth_client_test.dart",
     "test/features/auth/data/repositories/apple_auth_repository_impl_test.dart",
+    "test/features/user_profile/application/apple_account_deletion_test.dart",
+    "test/features/user_profile/presentation/v2_my_page_screen_test.dart",
 )
 
 
