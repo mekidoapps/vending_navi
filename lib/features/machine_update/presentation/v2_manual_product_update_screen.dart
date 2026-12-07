@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/v2_color_tokens.dart';
 import '../../../app/theme/v2_radius.dart';
+import '../../../shared/widgets/beverage_art.dart';
 import '../../../app/theme/v2_spacing.dart';
 import '../../../app/theme/v2_theme.dart';
 import '../../../core/ui/states/v2_error_state.dart';
@@ -147,6 +148,7 @@ class _V2ManualProductUpdateScreenState
               key: Key('manualProductCurrent_${item.productId.value}'),
               productId: item.productId.value,
               productName: item.productName,
+              genreId: item.genres.firstOrNull?.id,
               originalEvidence: item.evidenceType,
               effectiveAvailability: session.effectiveAvailability(
                 item.productId.value,
@@ -181,6 +183,7 @@ class _V2ManualProductUpdateScreenState
                 key: Key('manualProductAdded_${product.id.value}'),
                 productId: product.id.value,
                 productName: product.name,
+                genreId: product.genres.firstOrNull?.id,
                 originalEvidence: null,
                 effectiveAvailability: session.effectiveAvailability(
                   product.id.value,
@@ -344,6 +347,7 @@ class _ProductEditCard extends StatelessWidget {
     required this.productId,
     required this.productName,
     required this.originalEvidence,
+    this.genreId,
     required this.effectiveAvailability,
     required this.effectivelyConfirmed,
     required this.isOriginallyInferred,
@@ -358,6 +362,7 @@ class _ProductEditCard extends StatelessWidget {
 
   final String productId;
   final String productName;
+  final String? genreId;
   final ProductEvidenceType? originalEvidence;
   final ProductAvailability effectiveAvailability;
   final bool effectivelyConfirmed;
@@ -385,19 +390,33 @@ class _ProductEditCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              productName,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: colors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: V2Spacing.xs),
-            Text(
-              _currentStatusLabel(),
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: colors.textSecondary),
+            Row(
+              children: [
+                BeverageArt(genreId: genreId, size: 44),
+                const SizedBox(width: V2Spacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        productName,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: colors.textPrimary,
+                            ),
+                      ),
+                      const SizedBox(height: V2Spacing.xs),
+                      Text(
+                        _currentStatusLabel(),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
             if (pendingLabel != null) ...<Widget>[
               const SizedBox(height: V2Spacing.sm),

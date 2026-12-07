@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router/app_route.dart';
+import '../../../shared/widgets/beverage_art.dart';
 import '../../../app/theme/v2_color_tokens.dart';
 import '../../../app/theme/v2_radius.dart';
 import '../../../app/theme/v2_spacing.dart';
@@ -23,7 +24,7 @@ import '../../product_search/application/product_search_selection_controller.dar
 import '../application/models/vending_machine_detail_data.dart';
 import '../application/vending_machine_detail_search_priority.dart';
 import '../application/vending_machine_detail_block_filter.dart';
-import '../application/providers/external_map_service_provider.dart';
+import 'open_machine_directions.dart';
 import '../application/providers/vending_machine_detail_providers.dart';
 import '../domain/entities/vending_machine_enums.dart';
 import '../domain/entities/public_machine_photo.dart';
@@ -68,8 +69,12 @@ class V2VendingMachineDetailScreen extends ConsumerWidget {
                       blockedPhotoIds: blocked.photoIds,
                       selectedProduct: selectedProduct,
                       selectedGenre: selectedGenre,
-                      onDirectionsPressed: () =>
-                          _openDirections(context, ref, data),
+                      onDirectionsPressed: () => openMachineDirections(
+                        context,
+                        ref,
+                        latitude: data.machine.location.latitude,
+                        longitude: data.machine.location.longitude,
+                      ),
                       onUpdatePressed: data.machine.isLegacy
                           ? null
                           : () => _openUpdateMenu(context, ref),
@@ -155,67 +160,6 @@ class V2VendingMachineDetailScreen extends ConsumerWidget {
       );
     }
   }
-
-  Future<void> _openDirections(
-    BuildContext context,
-    WidgetRef ref,
-    VendingMachineDetailData data,
-  ) async {
-    final location = data.machine.location;
-    var useAppleMaps = false;
-    if (ref.read(appleMapsAvailableProvider)) {
-      final choice = await showModalBottomSheet<bool>(
-        context: context,
-        builder: (sheetContext) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('徒歩経路を開くアプリ'),
-              ),
-              ListTile(
-                key: const Key('chooseAppleMaps'),
-                leading: const Icon(Icons.map_outlined),
-                title: const Text('Appleマップ'),
-                onTap: () => Navigator.pop(sheetContext, true),
-              ),
-              ListTile(
-                key: const Key('chooseGoogleMaps'),
-                leading: const Icon(Icons.map_outlined),
-                title: const Text('Google Maps'),
-                onTap: () => Navigator.pop(sheetContext, false),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(sheetContext),
-                child: const Text('キャンセル'),
-              ),
-            ],
-          ),
-        ),
-      );
-      if (choice == null || !context.mounted) return;
-      useAppleMaps = choice;
-    }
-    final opened = await ref
-        .read(
-          useAppleMaps
-              ? appleExternalMapServiceProvider
-              : externalMapServiceProvider,
-        )
-        .openWalkingDirections(
-          latitude: location.latitude,
-          longitude: location.longitude,
-        );
-
-    if (!context.mounted || opened) {
-      return;
-    }
-
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('地図アプリを開けませんでした')));
-  }
 }
 
 final _osmSourceIdPattern = RegExp(r'^osm:(node|way|relation):[1-9][0-9]*$');
@@ -262,6 +206,7 @@ class _FormalPhotoSection extends ConsumerWidget {
     );
     if (visible.isEmpty) return const SizedBox.shrink();
     return _SectionCard(
+      icon: Icons.photo_library_outlined,
       title: '写真',
       child: Column(
         children: <Widget>[
@@ -397,30 +342,27 @@ class _DetailBody extends StatelessWidget {
         const SizedBox(height: V2Spacing.md),
         _SectionCard(
           title: '設置情報',
+          icon: Icons.place_outlined,
           child: Column(
             children: <Widget>[
-              _InfoRow(
-                icon: Icons.business_rounded,
-                label: 'メーカー',
-                value: data.manufacturerName,
-              ),
-              const SizedBox(height: V2Spacing.sm),
-              _InfoRow(
-                icon: Icons.place_rounded,
-                label: '場所',
-                value: machine.placeDescription?.trim().isNotEmpty == true
-                    ? machine.placeDescription!.trim()
-                    : '場所の説明は未登録です',
-              ),
-              const SizedBox(height: V2Spacing.sm),
-              _InfoRow(
-                icon: Icons.location_on_outlined,
-                label: '位置',
-                value:
-                    '${machine.location.latitude.toStringAsFixed(5)}, '
-                    '${machine.location.longitude.toStringAsFixed(5)}',
-              ),
-              const SizedBox(height: V2Spacing.md),
+              if (machine.placeDescription?.trim().isNotEmpty == true) ...[
+                _InfoRow(
+                  icon: Icons.place_rounded,
+                  label: '場所',
+                  value: machine.placeDescription!.trim(),
+                ),
+                const SizedBox(height: V2Spacing.sm),
+              ],
+              if (machine.installationType != InstallationType.unknown) ...[
+                _InfoRow(
+                  icon: Icons.business_rounded,
+                  label: '設置場所',
+                  value: machine.installationType == InstallationType.indoor
+                      ? '屋内'
+                      : '屋外',
+                ),
+                const SizedBox(height: V2Spacing.sm),
+              ],
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -436,11 +378,18 @@ class _DetailBody extends StatelessWidget {
         const SizedBox(height: V2Spacing.md),
         _SectionCard(
           title: 'ドリンク',
+          icon: Icons.local_drink_outlined,
           child: visibleProducts.isEmpty
               ? _NoProducts(areProductsHidden: orderedProducts.isNotEmpty)
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
+                    if (machine.lastProductUpdatedAt case final updated?) ...[
+                      Text(
+                        '商品情報の更新　${MaterialLocalizations.of(context).formatCompactDate(updated.toLocal())}',
+                      ),
+                      const SizedBox(height: V2Spacing.sm),
+                    ],
                     if (searchLabel != null) ...<Widget>[
                       _SearchPriorityNotice(label: searchLabel),
                       const SizedBox(height: V2Spacing.md),
@@ -518,7 +467,7 @@ class _MachineHeaderCard extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.surfaceElevated,
+        color: colors.surfaceTint,
         borderRadius: V2Radius.card,
         border: Border.all(color: colors.border),
       ),
@@ -527,6 +476,26 @@ class _MachineHeaderCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
+            Row(
+              children: [
+                Icon(
+                  Icons.location_on_rounded,
+                  color: colors.primaryStrong,
+                  size: 17,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  _osmSourceIdPattern.hasMatch(machine.id.value)
+                      ? '位置情報'
+                      : '自販機の登録情報',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: colors.primaryStrong,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
             Text(
               machine.name,
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
@@ -572,9 +541,14 @@ class _MachineHeaderCard extends StatelessWidget {
 }
 
 class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.title, required this.child});
+  const _SectionCard({
+    required this.title,
+    required this.icon,
+    required this.child,
+  });
 
   final String title;
+  final IconData icon;
   final Widget child;
 
   @override
@@ -592,12 +566,18 @@ class _SectionCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: colors.textPrimary,
-                fontWeight: FontWeight.w700,
-              ),
+            Row(
+              children: [
+                Icon(icon, size: 20, color: colors.primaryStrong),
+                const SizedBox(width: 7),
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: colors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: V2Spacing.md),
             child,
@@ -710,6 +690,8 @@ class _ProductRow extends ConsumerWidget {
       key: Key('detailProduct_${item.productId.value}'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        BeverageArt(genreId: item.genres.firstOrNull?.id, size: 45),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/widgets/beverage_art.dart';
 import '../../../app/theme/v2_color_tokens.dart';
 import '../../../app/theme/v2_spacing.dart';
 import '../../product_master/domain/entities/product.dart';
@@ -60,13 +61,15 @@ class V2FrequentProductsSection extends StatelessWidget {
             horizontal: V2Spacing.xs,
             vertical: V2Spacing.xxs,
           ),
-          leading: Icon(
-            Icons.favorite_outline_rounded,
-            size: 20,
-            color: colors.primaryStrong,
+          leading: BeverageArt(
+            genreId: product.genres.firstOrNull?.id,
+            size: 38,
           ),
           title: Text(
             product.name,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),

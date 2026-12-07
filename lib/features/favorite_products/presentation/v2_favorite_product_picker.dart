@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/v2_spacing.dart';
+import '../../../shared/widgets/beverage_art.dart';
 import '../../product_master/domain/entities/product.dart';
 import '../../product_search/application/providers/product_search_providers.dart';
 import '../../product_search/domain/models/product_search_candidate.dart';
@@ -143,7 +144,10 @@ class _V2FavoriteProductPickerState
 
         return ListTile(
           key: Key('favoriteProductPicker_${product.id.value}'),
-          leading: const Icon(Icons.local_drink_outlined),
+          leading: BeverageArt(
+            genreId: product.genres.firstOrNull?.id,
+            size: 42,
+          ),
           title: Text(product.name),
           subtitle: product.genres.isEmpty
               ? null

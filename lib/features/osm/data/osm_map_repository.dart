@@ -30,6 +30,10 @@ final class OsmMapPoint {
     required this.longitude,
     this.brand,
     this.operator,
+    this.manufacturer,
+    this.indoor,
+    this.electronicMoney,
+    this.surveyDate,
   });
 
   final String sourceId;
@@ -37,6 +41,10 @@ final class OsmMapPoint {
   final double longitude;
   final String? brand;
   final String? operator;
+  final String? manufacturer;
+  final bool? indoor;
+  final bool? electronicMoney;
+  final String? surveyDate;
 
   factory OsmMapPoint.fromData(String id, Map<String, dynamic> data) {
     return OsmMapPoint(
@@ -45,6 +53,16 @@ final class OsmMapPoint {
       longitude: (data['longitude'] as num).toDouble(),
       brand: data['rawBrand'] as String?,
       operator: data['rawOperator'] as String?,
+      manufacturer: data['rawManufacturer'] is String
+          ? data['rawManufacturer'] as String
+          : null,
+      indoor: data['indoor'] is bool ? data['indoor'] as bool : null,
+      electronicMoney: data['electronicMoney'] is bool
+          ? data['electronicMoney'] as bool
+          : null,
+      surveyDate: data['surveyDate'] is String
+          ? data['surveyDate'] as String
+          : null,
     );
   }
 }

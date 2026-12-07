@@ -23,8 +23,8 @@ class V2StatusBadge extends StatelessWidget {
       V2StatusBadgeType.inferred => (
         label: 'あるかも',
         icon: Icons.help_rounded,
-        foreground: colors.primaryStrong,
-        background: colors.inferred.withValues(alpha: 0.20),
+        foreground: colors.warning,
+        background: colors.inferred.withValues(alpha: 0.13),
       ),
       V2StatusBadgeType.stale => (
         label: '以前の情報',
@@ -41,11 +41,11 @@ class V2StatusBadge extends StatelessWidget {
           color: presentation.background,
           borderRadius: V2Radius.chip,
           border: Border.all(
-            color: presentation.foreground.withValues(alpha: 0.35),
+            color: presentation.foreground.withValues(alpha: 0.23),
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[

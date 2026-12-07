@@ -80,6 +80,9 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/external-candidates.ndjson
+    - assets/photos/
+    - assets/map_pins/
     - assets/fonts/
 
   fonts:

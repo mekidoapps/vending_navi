@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme/v2_color_tokens.dart';
 import '../../../app/theme/v2_radius.dart';
 import '../../../app/theme/v2_spacing.dart';
 import '../application/machine_registration_controller.dart';
@@ -39,7 +40,7 @@ class V2RegistrationMethodScreen extends ConsumerWidget {
             ),
             const SizedBox(height: V2Spacing.xs),
             Text(
-              '写真から候補を探す方法と、メーカーを選ぶだけの簡単な方法があります。',
+              '実物を確認できる方法を選んでください。',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: V2Spacing.lg),
@@ -47,7 +48,7 @@ class V2RegistrationMethodScreen extends ConsumerWidget {
               key: const Key('registrationPhotoMethodCard'),
               icon: Icons.photo_camera_outlined,
               title: '写真から登録',
-              description: '自販機を撮影して、メーカーや商品の候補を探します。候補は確認・修正してから登録します。',
+              description: '自販機を撮影し、ブランドと商品の候補を実物と見比べて選びます。',
               actionLabel: onPhotoSelected == null ? '準備中' : '写真から登録',
               onPressed: onPhotoSelected == null
                   ? null
@@ -63,7 +64,7 @@ class V2RegistrationMethodScreen extends ConsumerWidget {
               key: const Key('registrationManufacturerMethodCard'),
               icon: Icons.local_drink_outlined,
               title: 'メーカーから簡単登録',
-              description: 'メーカーを選ぶだけで、代表商品を「あるかも」として登録できます。実物の商品追加は任意です。',
+              description: '写真がなくても登録できます。代表商品は「あるかも」と表示されます。',
               actionLabel: 'メーカーを選ぶ',
               onPressed: onManufacturerSelected == null
                   ? null
@@ -104,27 +105,33 @@ class _RegistrationMethodCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = V2ColorTokens.of(context);
 
     return Card(
       margin: EdgeInsets.zero,
-      shape: const RoundedRectangleBorder(borderRadius: V2Radius.card),
+      color: colors.surfaceElevated,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: V2Radius.card,
+        side: BorderSide(color: colors.border),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(V2Spacing.lg),
+        padding: const EdgeInsets.all(V2Spacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: <Widget>[
-                CircleAvatar(
-                  backgroundColor: emphasized
-                      ? colorScheme.primaryContainer
-                      : colorScheme.surfaceContainerHighest,
-                  foregroundColor: emphasized
-                      ? colorScheme.onPrimaryContainer
-                      : colorScheme.onSurfaceVariant,
-                  child: Icon(icon),
+                Container(
+                  width: 46,
+                  height: 46,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: colors.primarySoft,
+                    borderRadius: V2Radius.control,
+                  ),
+                  child: Icon(icon, color: colors.primaryStrong, size: 25),
                 ),
                 const SizedBox(width: V2Spacing.md),
                 Expanded(
@@ -138,7 +145,12 @@ class _RegistrationMethodCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: V2Spacing.md),
-            Text(description),
+            Text(
+              description,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+            ),
             const SizedBox(height: V2Spacing.lg),
             if (emphasized)
               FilledButton(
@@ -175,7 +187,7 @@ class _PhaseNotice extends StatelessWidget {
         const SizedBox(width: V2Spacing.xs),
         Expanded(
           child: Text(
-            '写真を使わなくても登録できます。メーカーが分からない場合は、次の画面で「分からない」を選べます。',
+            'ブランドが不明な場合は、メーカー選択で「分からない」を選べます。',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),

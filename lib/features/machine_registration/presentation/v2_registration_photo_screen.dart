@@ -239,18 +239,49 @@ class _PhotoGuideCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: V2Spacing.md),
-            const Text('・自販機の正面から、全体が入るように撮る'),
+            const _GuideLine(Icons.crop_free, '正面から自販機全体を収める'),
             const SizedBox(height: V2Spacing.xs),
-            const Text('・商品名が見える距離で撮る'),
+            const _GuideLine(Icons.local_drink_outlined, '商品名が読める距離で撮る'),
             const SizedBox(height: V2Spacing.xs),
-            const Text('・人の顔や車のナンバーが映り込まないようにする'),
+            const _GuideLine(
+              Icons.visibility_off_outlined,
+              '人の顔や車のナンバーが映らないようにする',
+            ),
             const SizedBox(height: V2Spacing.xs),
-            const Text('・危険な場所や私有地には入らない'),
+            const _GuideLine(
+              Icons.directions_walk_outlined,
+              '安全な場所で撮影し、私有地への立ち入りは避ける',
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+class _GuideLine extends StatelessWidget {
+  const _GuideLine(this.icon, this.label);
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: V2Spacing.xxs),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: Icon(
+            icon,
+            size: 20,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+        ),
+        const SizedBox(width: V2Spacing.sm),
+        Expanded(child: Text(label)),
+      ],
+    ),
+  );
 }
 
 class _FailureCard extends StatelessWidget {

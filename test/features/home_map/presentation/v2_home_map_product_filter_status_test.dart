@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:vending_app/core/result/app_result.dart';
 import 'package:vending_app/features/auth/application/providers/auth_providers.dart';
 import 'package:vending_app/features/auth/domain/entities/auth_session.dart';
@@ -9,7 +10,11 @@ import 'package:vending_app/features/location/application/providers/location_ser
 import 'package:vending_app/features/location/domain/entities/app_location_permission.dart';
 import 'package:vending_app/features/location/domain/entities/current_location.dart';
 import 'package:vending_app/features/location/domain/services/location_service.dart';
+import 'package:vending_app/features/osm/application/osm_map_controller.dart';
+import 'package:vending_app/features/osm/data/osm_map_repository.dart';
 import 'package:vending_app/features/product_master/data/fixtures/product_master_fixture.dart';
+import 'package:vending_app/features/product_master/domain/entities/product_genre.dart';
+import 'package:vending_app/features/product_search/application/genre_search_selection_controller.dart';
 import 'package:vending_app/features/product_search/application/product_machine_search_controller.dart';
 import 'package:vending_app/features/product_search/application/product_search_selection_controller.dart';
 import 'package:vending_app/features/product_search/application/providers/machine_product_index_providers.dart';
@@ -19,6 +24,72 @@ import 'package:vending_app/features/home_map/domain/value_objects/map_viewport_
 import 'package:vending_app/features/product_master/domain/value_objects/master_id.dart';
 
 void main() {
+  testWidgets(
+    '商品・ジャンル解除でカメラを動かさずOSMピンを復帰する',
+    (tester) async {
+      final source = _SingleOsmPoint();
+      final container = ProviderContainer(
+        overrides: [
+          authSessionChangesProvider.overrideWith(
+            (_) => Stream.value(const GuestAuthSession()),
+          ),
+          locationServiceProvider.overrideWithValue(_FakeLocationService()),
+          osmMapRepositoryProvider.overrideWithValue(OsmMapRepository(source)),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: V2HomeMapScreen(autoLocate: false)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Supply a stationary controller through the real GoogleMap creation callback.
+      tester.widget<GoogleMap>(find.byType(GoogleMap)).onMapCreated!(
+        _StationaryMap(),
+      );
+      bool hasPoint() => tester
+          .widget<GoogleMap>(find.byType(GoogleMap))
+          .markers
+          .any((m) => m.markerId.value == 'osm-test');
+      final osm = container.read(osmMapControllerProvider.notifier);
+      await osm.load(
+        MapViewportBounds(
+          south: 35.6630,
+          west: 139.7153,
+          north: 35.6634,
+          east: 139.7159,
+        ),
+        16,
+      );
+      await tester.pump();
+      expect(hasPoint(), isTrue);
+      final originalReads = source.reads;
+      for (final clear in ['clearSelectedProduct', 'clearSelectedGenre']) {
+        if (clear == 'clearSelectedProduct') {
+          container
+              .read(productSearchSelectionControllerProvider.notifier)
+              .select(ProductMasterFixture.products.first);
+        } else {
+          container
+              .read(genreSearchSelectionControllerProvider.notifier)
+              .select(ProductGenre.greenTea);
+        }
+        osm.suspend();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(hasPoint(), isFalse);
+        await tester.tap(find.byKey(Key(clear)));
+        await tester.pumpAndSettle();
+        expect(hasPoint(), isTrue, reason: clear);
+        expect(source.reads, originalReads, reason: '同じ範囲のOSMキャッシュを使用');
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
+
   testWidgets('商品検索0件時に範囲内0件案内を表示する', (WidgetTester tester) async {
     final boss = ProductMasterFixture.products.firstWhere(
       (product) => product.id.value == 'suntory_boss_black',
@@ -116,4 +187,30 @@ final class _FakeLocationService implements LocationService {
   Future<AppLocationPermission> requestPermission() async {
     return AppLocationPermission.whileInUse;
   }
+}
+
+final class _SingleOsmPoint extends Fake implements OsmMapSource {
+  int reads = 0;
+  @override
+  Future<List<OsmMapPoint>> fetchPoints({
+    required String geohashPrefix,
+    required int limit,
+  }) async {
+    reads++;
+    return const [
+      OsmMapPoint(sourceId: 'test', latitude: 35.6632, longitude: 139.7155),
+    ];
+  }
+}
+
+final class _StationaryMap extends Fake implements GoogleMapController {
+  @override
+  Future<LatLngBounds> getVisibleRegion() async => LatLngBounds(
+    southwest: const LatLng(35.6630, 139.7153),
+    northeast: const LatLng(35.6634, 139.7159),
+  );
+  @override
+  Future<double> getZoomLevel() async => 16;
+  @override
+  void dispose() {}
 }

@@ -13,6 +13,7 @@ import '../../vending_machine/domain/value_objects/vending_machine_id.dart';
 import '../application/machine_photo_product_update_plan.dart';
 import '../application/machine_photo_update_controller.dart';
 import '../application/machine_photo_update_state.dart';
+import '../application/machine_photo_update_submit_controller.dart';
 import 'v2_machine_product_picker.dart';
 
 class V2MachinePhotoUpdateScreen extends ConsumerStatefulWidget {
@@ -35,11 +36,11 @@ class _V2MachinePhotoUpdateScreenState
   bool _capturePending = false;
 
   Future<void> _captureWithConsent() async {
+    final machineId = widget.machineId;
     if (_capturePending ||
-        ref.read(machinePhotoUpdateControllerProvider).isBusy) {
+        ref.read(machinePhotoUpdateControllerProvider(machineId)).isBusy) {
       return;
     }
-    final machineId = widget.machineId;
     setState(() => _capturePending = true);
     try {
       var decisionMade = false;
@@ -87,7 +88,7 @@ class _V2MachinePhotoUpdateScreenState
         return;
       }
       await ref
-          .read(machinePhotoUpdateControllerProvider.notifier)
+          .read(machinePhotoUpdateControllerProvider(machineId).notifier)
           .captureAndRecognize();
     } finally {
       if (mounted) setState(() => _capturePending = false);
@@ -96,8 +97,13 @@ class _V2MachinePhotoUpdateScreenState
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(machinePhotoUpdateControllerProvider);
-    final controller = ref.read(machinePhotoUpdateControllerProvider.notifier);
+    final machineId = widget.machineId;
+    // Keep partial photo-finalization progress while the user goes back to edit.
+    ref.watch(machinePhotoUpdateSubmitControllerProvider(machineId).notifier);
+    final state = ref.watch(machinePhotoUpdateControllerProvider(machineId));
+    final controller = ref.read(
+      machinePhotoUpdateControllerProvider(machineId).notifier,
+    );
 
     return Theme(
       data: V2Theme.light(),
@@ -300,7 +306,11 @@ class _ReadySection extends ConsumerWidget {
                       }
 
                       ref
-                          .read(machinePhotoUpdateControllerProvider.notifier)
+                          .read(
+                            machinePhotoUpdateControllerProvider(
+                              machineId,
+                            ).notifier,
+                          )
                           .replaceSelectedProducts(working);
                     },
                   ),
@@ -332,7 +342,11 @@ class _ReadySection extends ConsumerWidget {
                           ..remove(product.id.value);
 
                         ref
-                            .read(machinePhotoUpdateControllerProvider.notifier)
+                            .read(
+                              machinePhotoUpdateControllerProvider(
+                                machineId,
+                              ).notifier,
+                            )
                             .replaceSelectedProducts(working);
                       },
                       icon: const Icon(Icons.close_rounded),
@@ -378,7 +392,7 @@ class _ReadySection extends ConsumerWidget {
     }
 
     ref
-        .read(machinePhotoUpdateControllerProvider.notifier)
+        .read(machinePhotoUpdateControllerProvider(machineId).notifier)
         .replaceSelectedProducts(<String>{
           ...state.selectedProductIds,
           product.id.value,

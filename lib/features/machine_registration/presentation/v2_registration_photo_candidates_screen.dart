@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme/v2_color_tokens.dart';
 import '../../../app/theme/v2_radius.dart';
+import '../../../shared/widgets/beverage_art.dart';
 import '../../../app/theme/v2_spacing.dart';
 import '../../product_master/domain/entities/manufacturer.dart';
 import '../../product_master/domain/entities/product.dart';
@@ -217,7 +219,11 @@ class _V2RegistrationPhotoCandidatesScreenState
                           final selected = working.contains(product.id.value);
                           return CheckboxListTile(
                             value: selected,
-                            title: Text(product.name),
+                            title: Text(
+                              product.name,
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
                             subtitle: Text(
                               _manufacturerName(state.manufacturers, product),
                             ),
@@ -420,7 +426,7 @@ class _CandidateBody extends StatelessWidget {
         ),
         const SizedBox(height: V2Spacing.xs),
         Text(
-          '自動で確定はしません。実物と見比べて、違うところは変更してください。',
+          '実物と見比べて、ブランドと商品を確認してください。',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: V2Spacing.lg),
@@ -450,13 +456,13 @@ class _CandidateBody extends StatelessWidget {
                   state.aiManufacturerCandidateIds.contains(
                     selectedManufacturer.id.value,
                   ))
-                const Chip(label: Text('AI候補')),
+                const _SuggestionBadge(isAi: true),
             ],
           ),
         ),
         const SizedBox(height: V2Spacing.md),
         _SectionCard(
-          title: '商品',
+          title: '商品（${selectedProducts.length}件）',
           trailing: TextButton(
             onPressed: onEditProducts,
             child: const Text('追加・変更'),
@@ -468,7 +474,15 @@ class _CandidateBody extends StatelessWidget {
                     for (final product in selectedProducts)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: Text(product.name),
+                        leading: BeverageArt(
+                          genreId: product.genres.firstOrNull?.id,
+                          size: 40,
+                        ),
+                        title: Text(
+                          product.name,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
                         subtitle: Text(
                           _manufacturerName(state.manufacturers, product),
                         ),
@@ -476,8 +490,8 @@ class _CandidateBody extends StatelessWidget {
                             state.aiProductCandidateIds.contains(
                               product.id.value,
                             )
-                            ? const Chip(label: Text('AI候補'))
-                            : const Chip(label: Text('手動追加')),
+                            ? const _SuggestionBadge(isAi: true)
+                            : const _SuggestionBadge(isAi: false),
                       ),
                   ],
                 ),
@@ -485,11 +499,11 @@ class _CandidateBody extends StatelessWidget {
         if (state.unresolvedLabels.isNotEmpty) ...<Widget>[
           const SizedBox(height: V2Spacing.md),
           _SectionCard(
-            title: 'まだ商品マスタと照合できなかった表示',
+            title: '商品を特定できなかった表示',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const Text('写真には見えましたが、既存の商品IDへ安全に結び付けられなかったものです。'),
+                const Text('これらの表示は登録する商品に含まれません。'),
                 const SizedBox(height: V2Spacing.md),
                 Wrap(
                   spacing: V2Spacing.xs,
@@ -507,11 +521,11 @@ class _CandidateBody extends StatelessWidget {
         FilledButton(
           key: const Key('registrationPhotoCandidatesSaveButton'),
           onPressed: onSave,
-          child: const Text('この内容を保存'),
+          child: const Text('確認内容を保存'),
         ),
         const SizedBox(height: V2Spacing.xs),
         Text(
-          'この段階ではAI候補を公開データへ保存しません。正式登録への接続は次の工程で行います。',
+          '選んだ内容は次の画面で登録します。',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodySmall,
         ),
@@ -558,9 +572,14 @@ class _SectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       margin: EdgeInsets.zero,
-      shape: const RoundedRectangleBorder(borderRadius: V2Radius.card),
+      elevation: 0,
+      color: V2ColorTokens.of(context).surfaceElevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: V2Radius.card,
+        side: BorderSide(color: V2ColorTokens.of(context).border),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(V2Spacing.lg),
+        padding: const EdgeInsets.all(V2Spacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -574,11 +593,50 @@ class _SectionCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (trailing != null) trailing!,
+                ?trailing,
               ],
             ),
             const SizedBox(height: V2Spacing.md),
             child,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SuggestionBadge extends StatelessWidget {
+  const _SuggestionBadge({required this.isAi});
+  final bool isAi;
+  @override
+  Widget build(BuildContext context) {
+    final colors = V2ColorTokens.of(context);
+    final ink = isAi ? colors.warning : colors.primaryStrong;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: isAi
+            ? colors.inferred.withValues(alpha: .15)
+            : colors.primarySoft,
+        borderRadius: V2Radius.chip,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isAi ? Icons.auto_awesome_outlined : Icons.edit_outlined,
+              size: 13,
+              color: ink,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              isAi ? 'AI候補' : '手動追加',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: ink,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ],
         ),
       ),

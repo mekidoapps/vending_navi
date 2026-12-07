@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/widgets/beverage_art.dart';
 import '../../../app/theme/v2_color_tokens.dart';
 import '../../../app/theme/v2_radius.dart';
 import '../../../app/theme/v2_shadows.dart';
@@ -195,42 +196,57 @@ class _V2ProductSearchPanelState extends ConsumerState<V2ProductSearchPanel> {
   }
 }
 
-class _GenreSelector extends StatelessWidget {
+class _GenreSelector extends StatefulWidget {
   const _GenreSelector({required this.onSelected});
-
   final ValueChanged<ProductGenre> onSelected;
+  @override
+  State<_GenreSelector> createState() => _GenreSelectorState();
+}
+
+class _GenreSelectorState extends State<_GenreSelector> {
+  final _scroll = ScrollController();
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = V2ColorTokens.of(context);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
+      children: [
         Text(
           'ジャンルから探す',
           style: Theme.of(context).textTheme.labelLarge?.copyWith(
-            color: colors.textSecondary,
+            color: colors.textPrimary,
             fontWeight: FontWeight.w700,
           ),
         ),
         const SizedBox(height: V2Spacing.xs),
         SizedBox(
-          height: 38,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: ProductGenre.values.length,
-            separatorBuilder: (_, _) => const SizedBox(width: V2Spacing.xs),
-            itemBuilder: (context, index) {
-              final genre = ProductGenre.values[index];
-
-              return ActionChip(
-                key: Key('genreCandidate_${genre.id}'),
-                avatar: const Icon(Icons.category_outlined, size: 16),
-                label: Text(genre.label),
-                onPressed: () => onSelected(genre),
-              );
-            },
+          height: 48,
+          child: Scrollbar(
+            thumbVisibility: true,
+            controller: _scroll,
+            thickness: 2,
+            child: ListView.separated(
+              controller: _scroll,
+              scrollDirection: Axis.horizontal,
+              itemCount: ProductGenre.values.length,
+              padding: const EdgeInsets.only(bottom: 5),
+              separatorBuilder: (_, _) => const SizedBox(width: V2Spacing.xs),
+              itemBuilder: (context, index) {
+                final genre = ProductGenre.values[index];
+                return ActionChip(
+                  key: Key('genreCandidate_${genre.id}'),
+                  avatar: BeverageArt(genreId: genre.id, size: 28),
+                  label: Text(genre.label),
+                  onPressed: () => widget.onSelected(genre),
+                );
+              },
+            ),
           ),
         ),
       ],
@@ -249,7 +265,7 @@ class _PanelHeader extends StatelessWidget {
 
     return Row(
       children: <Widget>[
-        Icon(Icons.local_drink_outlined, size: 20, color: colors.primaryStrong),
+        Icon(Icons.search_rounded, size: 22, color: colors.primaryStrong),
         const SizedBox(width: V2Spacing.xs),
         Expanded(
           child: Text(
@@ -378,8 +394,15 @@ class _CandidateBody extends StatelessWidget {
             horizontal: V2Spacing.xs,
             vertical: V2Spacing.xxs,
           ),
+          leading: BeverageArt(
+            genreId: product.genres.firstOrNull?.id,
+            size: 38,
+          ),
           title: Text(
             product.name,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),

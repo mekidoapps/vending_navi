@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,6 +22,52 @@ void main() {
   const photoRequestId = '22222222-2222-4222-8222-222222222222';
 
   final machineId = VendingMachineId.tryParse('machine_001')!;
+
+  test(
+    'a confirmed write finishing after departure stays with its machine',
+    () async {
+      final otherId = VendingMachineId.parse('other-machine');
+      final started = Completer<void>();
+      final release = Completer<void>();
+      final photos = _PhotoRepository(
+        machineId: machineId,
+        events: [],
+        beforeReturn: (id) async {
+          expect(id, machineId);
+          started.complete();
+          await release.future;
+        },
+      );
+      final container = ProviderContainer(
+        overrides: [
+          machinePhotoFinalizationRepositoryProvider.overrideWithValue(photos),
+        ],
+      );
+      addTearDown(container.dispose);
+      final first = container.listen(
+        machinePhotoUpdateSubmitControllerProvider(machineId),
+        (_, _) {},
+      );
+      final operation = container
+          .read(machinePhotoUpdateSubmitControllerProvider(machineId).notifier)
+          .submit(_draft(machineId, withProductChange: false));
+      await started.future;
+      first.close();
+      final other = container.listen(
+        machinePhotoUpdateSubmitControllerProvider(otherId),
+        (_, _) {},
+      );
+      addTearDown(other.close);
+      await container.pump();
+      expect(other.read().isSubmitting, isFalse);
+      expect(other.read().draft, isNull);
+      release.complete();
+      expect(await operation, isTrue);
+      expect(photos.callCount, 1);
+      expect(other.read().draft, isNull);
+      expect(other.read().isCompleted, isFalse);
+    },
+  );
 
   test('product update completes before formal photo saving', () async {
     final events = <String>[];
@@ -54,13 +101,15 @@ void main() {
     addTearDown(container.dispose);
 
     final submitted = await container
-        .read(machinePhotoUpdateSubmitControllerProvider.notifier)
+        .read(machinePhotoUpdateSubmitControllerProvider(machineId).notifier)
         .submit(_draft(machineId, withProductChange: true));
 
     expect(submitted, isTrue);
     expect(events, <String>['product', 'photo']);
 
-    final state = container.read(machinePhotoUpdateSubmitControllerProvider);
+    final state = container.read(
+      machinePhotoUpdateSubmitControllerProvider(machineId),
+    );
 
     expect(state.productCompleted, isTrue);
     expect(state.photoCompleted, isTrue);
@@ -103,7 +152,7 @@ void main() {
       addTearDown(container.dispose);
 
       final submitted = await container
-          .read(machinePhotoUpdateSubmitControllerProvider.notifier)
+          .read(machinePhotoUpdateSubmitControllerProvider(machineId).notifier)
           .submit(_draft(machineId, withProductChange: false));
 
       expect(submitted, isTrue);
@@ -160,14 +209,16 @@ void main() {
       addTearDown(container.dispose);
 
       final controller = container.read(
-        machinePhotoUpdateSubmitControllerProvider.notifier,
+        machinePhotoUpdateSubmitControllerProvider(machineId).notifier,
       );
 
       final draft = _draft(machineId, withProductChange: true);
 
       expect(await controller.submit(draft), isFalse);
 
-      var state = container.read(machinePhotoUpdateSubmitControllerProvider);
+      var state = container.read(
+        machinePhotoUpdateSubmitControllerProvider(machineId),
+      );
 
       expect(state.productCompleted, isTrue);
       expect(state.photoCompleted, isFalse);
@@ -176,7 +227,9 @@ void main() {
 
       expect(await controller.submit(draft), isTrue);
 
-      state = container.read(machinePhotoUpdateSubmitControllerProvider);
+      state = container.read(
+        machinePhotoUpdateSubmitControllerProvider(machineId),
+      );
 
       expect(state.isCompleted, isTrue);
       expect(productRepository.callCount, 1);
@@ -233,7 +286,7 @@ void main() {
       addTearDown(container.dispose);
 
       final controller = container.read(
-        machinePhotoUpdateSubmitControllerProvider.notifier,
+        machinePhotoUpdateSubmitControllerProvider(machineId).notifier,
       );
 
       final draft = _draft(machineId, withProductChange: true);
@@ -316,6 +369,7 @@ final class _PhotoRepository implements MachinePhotoFinalizationRepository {
   _PhotoRepository({
     required this.machineId,
     required this.events,
+    this.beforeReturn,
     List<AppResult<MachinePhotoFinalizationResult>>? results,
   }) : results =
            results ??
@@ -332,6 +386,7 @@ final class _PhotoRepository implements MachinePhotoFinalizationRepository {
 
   final VendingMachineId machineId;
   final List<String> events;
+  final Future<void> Function(VendingMachineId id)? beforeReturn;
   final List<AppResult<MachinePhotoFinalizationResult>> results;
   final List<String> requestIds = <String>[];
 
@@ -343,6 +398,7 @@ final class _PhotoRepository implements MachinePhotoFinalizationRepository {
     required VendingMachineId machineId,
     required String temporaryPhotoUploadId,
   }) async {
+    await beforeReturn?.call(machineId);
     events.add('photo');
     requestIds.add(requestId);
 

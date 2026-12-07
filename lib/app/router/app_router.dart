@@ -195,7 +195,18 @@ GoRouter createAppRouter({
           }
 
           return photoProductUpdateBuilder?.call(context, machineId) ??
-              V2MachinePhotoUpdateScreen(machineId: machineId);
+              V2MachinePhotoUpdateScreen(
+                key: ValueKey(machineId),
+                machineId: machineId,
+                onReviewPressed: () {
+                  context.pushNamed(
+                    AppRoute.v2PhotoProductUpdateConfirmation.name,
+                    pathParameters: <String, String>{
+                      'machineId': machineId.value,
+                    },
+                  );
+                },
+              );
         },
       ),
       GoRoute(
@@ -214,6 +225,7 @@ GoRouter createAppRouter({
                 machineId,
               ) ??
               V2MachinePhotoUpdateReviewScreen(
+                key: ValueKey(machineId),
                 machineId: machineId,
                 onCompleted: () {
                   context.goNamed(

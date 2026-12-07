@@ -13,6 +13,12 @@ abstract final class V2Theme {
       primary: colors.primaryStrong,
       surface: colors.surfaceElevated,
       error: colors.error,
+      onSurface: colors.textPrimary,
+      onSurfaceVariant: colors.textSecondary,
+      outline: colors.textSecondary,
+      outlineVariant: colors.border,
+      primaryContainer: colors.primarySoft,
+      onPrimaryContainer: colors.primaryStrong,
     );
 
     final base = ThemeData(
@@ -35,13 +41,19 @@ abstract final class V2Theme {
         .copyWith(
           headlineSmall: base.textTheme.headlineSmall?.copyWith(
             color: colors.textPrimary,
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
+            fontSize: 21,
+            fontWeight: FontWeight.w700,
           ),
           titleMedium: base.textTheme.titleMedium?.copyWith(
             color: colors.textPrimary,
             fontSize: 17,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
+          ),
+          titleLarge: base.textTheme.titleLarge?.copyWith(
+            color: colors.textPrimary,
+            fontSize: 21,
+            fontWeight: FontWeight.w700,
+            height: 1.35,
           ),
           bodyMedium: base.textTheme.bodyMedium?.copyWith(
             color: colors.textPrimary,
@@ -66,10 +78,30 @@ abstract final class V2Theme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        backgroundColor: colors.surface,
+        backgroundColor: colors.surfaceElevated,
         foregroundColor: colors.textPrimary,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: textTheme.titleLarge,
+      ),
+      cardTheme: CardThemeData(
+        color: colors.surfaceElevated,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: colors.border),
+          borderRadius: V2Radius.card,
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: colors.primaryStrong,
+        textColor: colors.textPrimary,
+        selectedTileColor: colors.primarySoft,
+        selectedColor: colors.primaryStrong,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colors.surfaceElevated,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(borderRadius: V2Radius.popup),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -111,6 +143,11 @@ abstract final class V2Theme {
           borderRadius: V2Radius.control,
           borderSide: BorderSide(color: colors.primaryStrong, width: 1.5),
         ),
+      ),
+      dividerTheme: DividerThemeData(
+        color: colors.border,
+        thickness: 1,
+        space: 1,
       ),
       dividerColor: colors.border,
     );

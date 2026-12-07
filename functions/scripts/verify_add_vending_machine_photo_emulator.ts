@@ -6,6 +6,10 @@ import {
   getFirestore,
 } from "firebase-admin/firestore";
 import {getStorage} from "firebase-admin/storage";
+import {
+  acceptEmulatorContributionTerms,
+  readVerifiedPrivatePhoto,
+} from "./emulator_contribution_fixture";
 
 import {
   buildAddedPhotoId,
@@ -18,9 +22,10 @@ import {
   buildRecognitionSessionId,
 } from "../src/photo_recognition/recognition_operation_store";
 
-const PROJECT_ID = "vendingnavi";
-const STORAGE_BUCKET =
-  "vendingnavi.firebasestorage.app";
+const PROJECT_ID = process.env.GCLOUD_PROJECT ?? "vendingnavi";
+const STORAGE_BUCKET = PROJECT_ID.startsWith("demo-")
+  ? `${PROJECT_ID}.appspot.com`
+  : "vendingnavi.firebasestorage.app";
 
 const AUTH_EMULATOR = "127.0.0.1:9099";
 const FIRESTORE_EMULATOR = "127.0.0.1:8080";
@@ -361,6 +366,10 @@ async function deleteMachineBestEffort(
     }
   }
 
+  const privatePhotos = await firestore.collection("vending_machine_private").doc(machineId)
+    .collection("photos").get();
+  for (const photo of privatePhotos.docs) await photo.ref.delete().catch(() => undefined);
+
   const indexes = await firestore
     .collection("machine_product_index")
     .where("machineId", "==", machineId)
@@ -406,6 +415,8 @@ async function deleteUserDocumentsBestEffort(
     }
   }
 
+  await firestore.collection("users").doc(uid).collection("ugc_consent")
+    .doc("current").delete().catch(() => undefined);
   await firestore
     .collection("users")
     .doc(uid)
@@ -451,6 +462,7 @@ async function main(): Promise<void> {
   const temporaryPaths = new Set<string>();
 
   try {
+    await acceptEmulatorContributionTerms(FUNCTIONS_BASE, auth.idToken);
     console.log(
       "=== P8-04A3 ADD PHOTO E2E ===",
     );
@@ -647,14 +659,16 @@ async function main(): Promise<void> {
       "Formal photo document must exist.",
     );
 
-    const photoData = photo.data() ?? {};
+    const photoData = await readVerifiedPrivatePhoto(
+      firestore, created.machineId, expectedPhotoId, photo.data() ?? {},
+      PROJECT_ID, FIRESTORE_EMULATOR, auth.idToken,
+    );
 
     assert(
       photoData.storagePath ===
         formalPhotoPath,
     );
     assert(photoData.thumbnailPath === null);
-    assert(photoData.status === "active");
     assert(
       photoData.uploadedBy === auth.uid,
     );

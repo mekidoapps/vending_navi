@@ -54,6 +54,35 @@ void main() {
     });
   }
 
+  testWidgets('機器を切り替えた後は元の撮影同意を引き継がない', (tester) async {
+    final camera = _CountingCamera();
+    final target = ValueNotifier(VendingMachineId.parse('machine-first'));
+    addTearDown(target.dispose);
+    await _openCaptureConsent(
+      tester,
+      camera,
+      home: ValueListenableBuilder<VendingMachineId>(
+        valueListenable: target,
+        builder: (_, machineId, _) =>
+            V2MachinePhotoUpdateScreen(machineId: machineId),
+      ),
+    );
+    target.value = VendingMachineId.parse('machine-second');
+    await tester.pump();
+    final agree = find.byKey(const Key('machinePhotoUpdateConsentAgree'));
+    await tester.tap(agree);
+    await tester.pumpAndSettle();
+    expect(camera.calls, 0);
+
+    final capture = find.byKey(const Key('machinePhotoUpdateCaptureButton'));
+    await tester.ensureVisible(capture);
+    await tester.tap(capture);
+    await tester.pumpAndSettle();
+    await tester.tap(agree);
+    await tester.pumpAndSettle();
+    expect(camera.calls, 1);
+  });
+
   testWidgets('explicit consent starts the camera once', (tester) async {
     final camera = _CountingCamera();
     await _openCaptureConsent(tester, camera);
@@ -72,8 +101,9 @@ void main() {
 
 Future<void> _openCaptureConsent(
   WidgetTester tester,
-  _CountingCamera camera,
-) async {
+  _CountingCamera camera, {
+  Widget? home,
+}) async {
   final machineId = VendingMachineId.tryParse('machine-test-001')!;
   await tester.pumpWidget(
     ProviderScope(
@@ -81,7 +111,7 @@ Future<void> _openCaptureConsent(
         registrationPhotoCaptureSourceProvider.overrideWithValue(camera),
       ],
       child: MaterialApp(
-        home: V2MachinePhotoUpdateScreen(machineId: machineId),
+        home: home ?? V2MachinePhotoUpdateScreen(machineId: machineId),
       ),
     ),
   );

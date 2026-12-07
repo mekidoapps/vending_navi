@@ -21,21 +21,21 @@ class V2ColorTokens extends ThemeExtension<V2ColorTokens> {
   });
 
   static const V2ColorTokens skyBlue = V2ColorTokens(
-    primary: Color(0xFF5CAFE0),
-    primarySoft: Color(0xFFDDF2FF),
-    primaryStrong: Color(0xFF2F7EAE),
-    surface: Color(0xFFF5FBFF),
+    primary: Color(0xFF237DA5),
+    primarySoft: Color(0xFFE0F1F7),
+    primaryStrong: Color(0xFF146486),
+    surface: Color(0xFFF4F7F8),
     surfaceElevated: Color(0xFFFFFFFF),
-    surfaceTint: Color(0xFFEAF7FF),
-    textPrimary: Color(0xFF263B47),
-    textSecondary: Color(0xFF5D7480),
-    border: Color(0xFFD9E8F0),
+    surfaceTint: Color(0xFFEDF5F7),
+    textPrimary: Color(0xFF183541),
+    textSecondary: Color(0xFF506770),
+    border: Color(0xFFCFDCE0),
     mapActionButton: Color(0xFFFFFFFF),
-    confirmed: Color(0xFF3C8FC1),
-    inferred: Color(0xFF87BEDB),
-    stale: Color(0xFF7F98A5),
-    warning: Color(0xFFC98A2E),
-    error: Color(0xFFC75A61),
+    confirmed: Color(0xFF145F83),
+    inferred: Color(0xFFC88E39),
+    stale: Color(0xFF536873),
+    warning: Color(0xFF885C17),
+    error: Color(0xFFA94043),
   );
 
   final Color primary;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme/v2_color_tokens.dart';
 import '../../../app/theme/v2_radius.dart';
 import '../../../app/theme/v2_spacing.dart';
 import '../../product_master/domain/entities/manufacturer.dart';
@@ -61,18 +62,6 @@ class V2RegistrationConfirmationScreen extends ConsumerWidget {
             ),
             const SizedBox(height: V2Spacing.lg),
             _ReviewCard(
-              title: '位置',
-              icon: Icons.location_on_outlined,
-              child: draft.location == null
-                  ? const Text('位置が選択されていません')
-                  : Text(
-                      '${draft.location!.latitude.toStringAsFixed(5)}, '
-                      '${draft.location!.longitude.toStringAsFixed(5)}',
-                      key: const Key('registrationConfirmationLocation'),
-                    ),
-            ),
-            const SizedBox(height: V2Spacing.sm),
-            _ReviewCard(
               title: '自販機名',
               icon: Icons.label_outline_rounded,
               child: Text(
@@ -122,11 +111,26 @@ class V2RegistrationConfirmationScreen extends ConsumerWidget {
                         ? draft.placeDescription!.trim()
                         : '場所メモなし',
                   ),
+                  const SizedBox(height: V2Spacing.xxs),
+                  DefaultTextStyle.merge(
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: V2ColorTokens.of(context).textSecondary,
+                    ),
+                    child: draft.location == null
+                        ? const Text('位置が選択されていません')
+                        : Text(
+                            '${draft.location!.latitude.toStringAsFixed(5)}, '
+                            '${draft.location!.longitude.toStringAsFixed(5)}',
+                            key: const Key('registrationConfirmationLocation'),
+                          ),
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: V2Spacing.lg),
-            _ReliabilityNotice(isPhoto: isPhoto),
+            if (!isPhoto && !isLocationOnly) ...[
+              const SizedBox(height: V2Spacing.md),
+              const _ReliabilityNotice(),
+            ],
             if (failure != null) ...<Widget>[
               const SizedBox(height: V2Spacing.md),
               _SubmitFailureCard(
@@ -134,37 +138,53 @@ class V2RegistrationConfirmationScreen extends ConsumerWidget {
                 message: failure.userMessage,
               ),
             ],
-            const SizedBox(height: V2Spacing.lg),
-            FilledButton.icon(
-              key: const Key('registrationConfirmationSubmitButton'),
-              onPressed: onSubmit == null || isSubmitting
-                  ? null
-                  : () async {
-                      await onSubmit!.call();
-                    },
-              icon: isSubmitting
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.add_location_alt_outlined),
-              label: Text(
-                isSubmitting
-                    ? '登録中…'
-                    : onSubmit == null
-                    ? '保存処理を準備中'
-                    : '登録する',
-              ),
-            ),
-            const SizedBox(height: V2Spacing.sm),
-            OutlinedButton(
-              key: const Key('registrationConfirmationBackButton'),
-              onPressed: isSubmitting
-                  ? null
-                  : () => Navigator.of(context).maybePop(),
-              child: const Text('修正に戻る'),
-            ),
           ],
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            V2Spacing.lg,
+            V2Spacing.xs,
+            V2Spacing.lg,
+            V2Spacing.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FilledButton.icon(
+                key: const Key('registrationConfirmationSubmitButton'),
+                onPressed: onSubmit == null || isSubmitting
+                    ? null
+                    : () async {
+                        await onSubmit!.call();
+                      },
+                icon: isSubmitting
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.add_location_alt_outlined),
+                label: Text(
+                  isSubmitting
+                      ? '登録中…'
+                      : onSubmit == null
+                      ? '保存処理を準備中'
+                      : '登録する',
+                ),
+              ),
+              const SizedBox(height: V2Spacing.sm),
+              OutlinedButton(
+                key: const Key('registrationConfirmationBackButton'),
+                onPressed: isSubmitting
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
+                child: const Text('修正に戻る'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -210,13 +230,34 @@ class _ReviewCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       margin: EdgeInsets.zero,
-      shape: const RoundedRectangleBorder(borderRadius: V2Radius.card),
+      elevation: 0,
+      color: V2ColorTokens.of(context).surfaceElevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: V2Radius.card,
+        side: BorderSide(color: V2ColorTokens.of(context).border),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(V2Spacing.md),
+        padding: const EdgeInsets.symmetric(
+          vertical: V2Spacing.xs,
+          horizontal: V2Spacing.md,
+        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Icon(icon),
+            Container(
+              width: 38,
+              height: 38,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: V2ColorTokens.of(context).primarySoft,
+                borderRadius: V2Radius.chip,
+              ),
+              child: Icon(
+                icon,
+                size: 21,
+                color: V2ColorTokens.of(context).primaryStrong,
+              ),
+            ),
             const SizedBox(width: V2Spacing.md),
             Expanded(
               child: Column(
@@ -298,9 +339,7 @@ class _ProductSummary extends StatelessWidget {
 }
 
 class _ReliabilityNotice extends StatelessWidget {
-  const _ReliabilityNotice({required this.isPhoto});
-
-  final bool isPhoto;
+  const _ReliabilityNotice();
 
   @override
   Widget build(BuildContext context) {
@@ -317,11 +356,7 @@ class _ReliabilityNotice extends StatelessWidget {
             const Icon(Icons.info_outline_rounded, size: 20),
             const SizedBox(width: V2Spacing.sm),
             Expanded(
-              child: Text(
-                isPhoto
-                    ? '写真認識の候補は自動では確定せず、確認したメーカー・商品だけを確定情報として登録します。'
-                    : 'メーカーから推定した商品は、実際に置いてあることを確認した情報とは区別して公開します。',
-              ),
+              child: Text('メーカーから推定した商品は、実際に置いてあることを確認した情報とは区別して公開します。'),
             ),
           ],
         ),
@@ -341,7 +376,12 @@ class _SubmitFailureCard extends StatelessWidget {
     return Card(
       key: const Key('registrationConfirmationFailure'),
       margin: EdgeInsets.zero,
-      shape: const RoundedRectangleBorder(borderRadius: V2Radius.card),
+      elevation: 0,
+      color: V2ColorTokens.of(context).surfaceElevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: V2Radius.card,
+        side: BorderSide(color: V2ColorTokens.of(context).border),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(V2Spacing.md),
         child: Row(
