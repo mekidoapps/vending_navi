@@ -16,7 +16,12 @@ final class CallableAccountDeletionDataSource
   Future<Map<String, Object?>> deleteAccount({
     required String expectedUid,
   }) async {
-    final callable = _functions.httpsCallable(functionName);
+    // Let the server finish within its 120-second limit and return the result.
+    // The SDK default is 60 seconds, so it can time out after deletion starts.
+    final callable = _functions.httpsCallable(
+      functionName,
+      options: HttpsCallableOptions(timeout: const Duration(seconds: 130)),
+    );
 
     final response = await callable.call<Object?>(<String, Object?>{
       'confirmation': confirmation,

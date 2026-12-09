@@ -17,7 +17,13 @@ void main() {
   setUp(() {
     functions = _Functions();
     callable = _Callable();
-    when(() => functions.httpsCallable('deleteAccount')).thenReturn(callable);
+    registerFallbackValue(HttpsCallableOptions());
+    when(
+      () => functions.httpsCallable(
+        'deleteAccount',
+        options: any(named: 'options'),
+      ),
+    ).thenReturn(callable);
     repository = AccountDeletionRepositoryImpl(
       CallableAccountDeletionDataSource(functions),
     );
@@ -53,10 +59,36 @@ void main() {
     },
   );
 
+  test(
+    'waits beyond the server deadline for deletion acknowledgement',
+    () async {
+      reply({
+        'deleted': true,
+        'summary': {
+          'temporaryStorageDeleted': true,
+          'authenticationDeleted': true,
+        },
+      });
+      final result = await repository.deleteAccount(expectedUid: 'A');
+      expect(result.valueOrNull, isTrue);
+      final options =
+          verify(
+                () => functions.httpsCallable(
+                  'deleteAccount',
+                  options: captureAny(named: 'options'),
+                ),
+              ).captured.single
+              as HttpsCallableOptions;
+      expect(options.timeout, const Duration(seconds: 130));
+      expect(options.limitedUseAppCheckToken, isFalse);
+    },
+  );
+
   for (final code in [
     'invalid-argument',
     'failed-precondition',
     'unavailable',
+    'deadline-exceeded',
   ]) {
     test(
       'old service, changed token or interrupted response ($code) never retries without the UID',
