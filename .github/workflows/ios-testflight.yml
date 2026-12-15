@@ -1,139 +1,52 @@
-name: Rimemori reviewed iOS signing
+name: Rimemori internal TestFlight upload
+run-name: Rimemori internal upload 0.15.4 (25) once
 on:
   workflow_dispatch:
     inputs:
       expected_sha:
-        description: Reviewed full SHA of this validation branch
+        description: Reviewed full commit SHA of the upload-only workflow
         required: true
         type: string
-      build_number:
-        description: Fixed reviewed Rimemori build number 25
-        required: true
+      owner_tester_sha256:
+        description: SHA256 of the approved sole tester ID if an existing group distributes automatically
+        required: false
         type: string
-        default: '25'
 permissions:
   contents: read
+  actions: read
 concurrency:
-  group: rimemori-ios-signing
+  group: rimemori-testflight-upload-0-15-4-25
   cancel-in-progress: false
-defaults:
-  run:
-    shell: bash
-env:
-  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-  EXPECTED_SHA: ${{ inputs.expected_sha }}
-  BUILD_NUMBER: ${{ inputs.build_number }}
-  COCOAPODS_DISABLE_STATS: 'true'
 jobs:
-  build:
+  upload:
     if: github.repository == 'mekidoapps/vending_navi' && github.ref == 'refs/heads/validation/rimemori-ios-signing-20261215' && github.run_attempt == 1
-    environment: rimemori-ios-build
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - name: Check reviewed workflow before source decryption
-        run: |
-          set -euo pipefail
-          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
-          test "$GITHUB_SHA" = "$EXPECTED_SHA"
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          test "$BUILD_NUMBER" = 25
-          test -d "$DEVELOPER_DIR"
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
-        with:
-          flutter-version: '3.41.2'
-          channel: stable
-          cache: false
-      - name: Open authenticated private source
-        env:
-          RIMEMORI_CI_TRANSFER_KEY_BASE64: ${{ secrets.RIMEMORI_CI_TRANSFER_KEY_BASE64 }}
-        run: node tool/rimemori_source_crypto.cjs open validation/rimemori-ios/source.sealed "$RUNNER_TEMP/rimemori-source.zip"
-      - name: Build archive with fixed Dart and native locks
-        run: python3 tool/rimemori_build_archive.py "$RUNNER_TEMP/rimemori-source.zip" "$RUNNER_TEMP/rimemori-source"
-      - name: Validate archive and prepare transfer receipt
-        run: python3 tool/rimemori_ios_sign.py prepare-archive "$RUNNER_TEMP/rimemori-source" "$RUNNER_TEMP/rimemori-source.zip"
-      - name: Seal unsigned archive
-        env:
-          RIMEMORI_CI_TRANSFER_KEY_BASE64: ${{ secrets.RIMEMORI_CI_TRANSFER_KEY_BASE64 }}
-        run: python3 tool/rimemori_ios_sign.py seal-archive
-      - name: Bound archive storage
-        run: test "$(stat -f%z "$RUNNER_TEMP/rimemori-ios-signing/transfer/archive.enc")" -lt 209715200
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: rimemori-archive-${{ github.run_id }}
-          path: |
-            ${{ runner.temp }}/rimemori-ios-signing/transfer/archive.enc
-            ${{ runner.temp }}/rimemori-ios-signing/transfer/archive.mac
-          if-no-files-found: error
-          retention-days: 1
-      - name: Remove transient material
-        if: always()
-        run: |
-          python3 tool/rimemori_ios_sign.py cleanup
-          python3 - <<'PY'
-          import os,shutil
-          from pathlib import Path
-          root=Path(os.environ['RUNNER_TEMP']).resolve()
-          for name in ['rimemori-source','rimemori-source.zip']:
-              target=(root/name).resolve()
-              if target.parent!=root:raise RuntimeError('Unexpected cleanup path')
-              if target.is_dir():shutil.rmtree(target)
-              else:target.unlink(missing_ok=True)
-          PY
-  sign:
-    needs: build
-    if: github.repository == 'mekidoapps/vending_navi' && github.ref == 'refs/heads/validation/rimemori-ios-signing-20261215' && github.run_attempt == 1
-    environment: ios-testflight
     runs-on: macos-15
     timeout-minutes: 15
+    environment: ios-testflight
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      BUILD_NUMBER: '25'
+      PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Validate fixed signing code and dispatch
-        run: python3 tool/rimemori_ios_sign.py guard-sign
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: rimemori-archive-${{ github.run_id }}
-          path: ${{ runner.temp }}/rimemori-ios-signing/transfer
-      - name: Open the authenticated archive
+      - name: Fetch the single approved signed artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tool/rimemori_ios_upload.py fetch
+      - name: Verify the original signed payload and signature
         env:
           RIMEMORI_CI_TRANSFER_KEY_BASE64: ${{ secrets.RIMEMORI_CI_TRANSFER_KEY_BASE64 }}
-        run: python3 tool/rimemori_ios_sign.py open-archive
-      - name: Sign and verify with the existing distribution identity
+        run: python3 -B tool/rimemori_ios_upload.py verify
+      - name: Check the destination and upload once
         env:
-          IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
-          IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
-          RIMEMORI_IOS_APPSTORE_PROFILE_BASE64: ${{ secrets.RIMEMORI_IOS_APPSTORE_PROFILE_BASE64 }}
-        run: python3 tool/rimemori_ios_sign.py sign
-      - name: Seal verified IPA after signing cleanup
-        env:
-          RIMEMORI_CI_TRANSFER_KEY_BASE64: ${{ secrets.RIMEMORI_CI_TRANSFER_KEY_BASE64 }}
-        run: python3 tool/rimemori_ios_sign.py seal-ipa
-      - name: Bound IPA storage
-        run: test "$(stat -f%z "$RUNNER_TEMP/rimemori-ios-signing/transfer/ipa.enc")" -lt 104857600
-      - name: Record verified signature receipt
-        run: |
-          python3 - <<'PY'
-          import json,os
-          from pathlib import Path
-          receipt=json.loads((Path(os.environ['RUNNER_TEMP'])/'rimemori-ios-signing/sign-receipt.json').read_text())
-          allowed=['ipaSha256','profileSha256','certificateSha256','profileUUID','signed']
-          if receipt['signed'] is not True:raise RuntimeError('Signature not verified')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as summary:
-              summary.write(json.dumps({key:receipt[key] for key in allowed},indent=2)+'\n')
-          PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: rimemori-signed-${{ github.run_id }}
-          path: |
-            ${{ runner.temp }}/rimemori-ios-signing/transfer/ipa.enc
-            ${{ runner.temp }}/rimemori-ios-signing/transfer/ipa.mac
-          if-no-files-found: error
-          retention-days: 1
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          APPROVED_OWNER_TESTER_SHA256: ${{ inputs.owner_tester_sha256 }}
+        run: python3 -B tool/rimemori_ios_upload.py send-once
       - name: Remove transient material
         if: always()
-        run: python3 tool/rimemori_ios_sign.py cleanup
+        run: python3 -B tool/rimemori_ios_upload.py cleanup
