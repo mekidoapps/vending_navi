@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -12,7 +13,7 @@ import sys
 import tempfile
 import time
 from urllib.error import HTTPError
-from urllib.parse import parse_qsl, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 import zipfile
 
@@ -24,6 +25,9 @@ BRANCH = 'validation/rimemori-ios-signing-20261215'
 WF = '.github/workflows/ios-testflight.yml'
 RUN = 49411716660
 SIGN_SHA = 'ffb47f53b14de34ebfa84c2525bb85db2a54fe16'
+PREFLIGHT_FAILURE_RUN = 49426014905
+PREFLIGHT_FAILURE_JOB = 152138457231
+PREFLIGHT_FAILURE_SHA = '6ea0047719ada02540b38cac8ccb2ac1be639bbb'
 ARTIFACT = 16821103429
 SIZE = 16866571
 OUTER_SHA = '3412b8ceebae44bd209d6ad60eff8e35b3479e3903e2da3d627fc0a55310040b'
@@ -35,9 +39,10 @@ RUN_NAME = 'Rimemori internal upload 0.15.4 (25) once'
 GIT_API = 'https://api.github.com/repos/' + REPO
 ASC_API = 'https://api.appstoreconnect.apple.com'
 STAGE = 'entry'
-STAGES = {'entry','guard','github-history','source-run','artifact-metadata','artifact-download',
+APPLE_GET_STAGES = {'apple-app', 'apple-build-uploads', 'apple-builds', 'apple-beta-groups', 'apple-group-testers'}
+STAGES = {'entry','guard','github-history','known-preflight-stop','source-run','artifact-metadata','artifact-download',
           'artifact-integrity','archive-hmac','decrypt','receipt','verify-ipa','credential',
-          'apple-app','apple-duplicate','audience','send-once','cleanup'}
+          'send-once','cleanup'} | APPLE_GET_STAGES
 
 
 class Stop(Exception):
@@ -70,7 +75,8 @@ def guard():
     repo = Path(os.environ['GITHUB_WORKSPACE']).resolve()
     check(Path(__file__).resolve() == repo / 'tool/rimemori_ios_upload.py')
     head = os.environ['EXPECTED_SHA']
-    check(head != SIGN_SHA and os.environ['GITHUB_RUN_ID'] != str(RUN))
+    check(head not in (SIGN_SHA,PREFLIGHT_FAILURE_SHA) and
+          os.environ['GITHUB_RUN_ID'] not in (str(RUN),str(PREFLIGHT_FAILURE_RUN)))
     current = native.command(['git','-C',str(repo),'show',head+':tool/rimemori_ios_upload.py'],output=True)
     check(hashlib.sha256(current).hexdigest() == native.sha256(Path(__file__)))
     check(not any(os.environ.get(k) for k in (native.CERT_ENV,native.PASSWORD_ENV,native.PROFILE_ENV)))
@@ -92,16 +98,57 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def apple_error_class(error):
+    """Return a fixed classification. Never copy a server string to logs or to an exception."""
+    classes={
+        'NOT_AUTHORIZED':'not-authorized', 'FORBIDDEN_ERROR':'forbidden',
+        'PARAMETER_ERROR.ILLEGAL':'parameter-illegal', 'PARAMETER_ERROR.INVALID':'parameter-invalid',
+        'PARAMETER_ERROR.REQUIRED':'parameter-required', 'PARAMETER_ERROR':'parameter',
+        'NOT_FOUND':'not-found', 'PATH_ERROR':'path', 'RATE_LIMIT_EXCEEDED':'rate-limit',
+        'METHOD_NOT_ALLOWED':'method-not-allowed',
+    }
+    try:
+        if 'json' not in error.headers.get('Content-Type','').lower():
+            return 'unclassified'
+        body=error.read(32769)
+        if len(body)>32768:
+            return 'unclassified'
+        errors=json.loads(body).get('errors')
+        if not isinstance(errors,list) or not 1<=len(errors)<=32:
+            return 'unclassified'
+        matched=set()
+        for item in errors:
+            code=item.get('code') if isinstance(item,dict) else None
+            label='unclassified'
+            if isinstance(code,str):
+                label=next((name for prefix,name in classes.items() if code==prefix or code.startswith(prefix+'.')),label)
+            matched.add(label)
+        return next(iter(matched)) if len(matched)==1 else 'multiple'
+    except (AttributeError,ValueError,OSError,RecursionError,HTTPException):
+        return 'unclassified'
+
+
 def fetch_json(url, headers):
     req = Request(url, headers=headers, method='GET')
+    apple = urlsplit(url).netloc == 'api.appstoreconnect.apple.com'
+    if apple:
+        check(STAGE in APPLE_GET_STAGES and url.startswith(ASC_API+'/v1/'),'unexpected-response')
     try:
         with build_opener(NoRedirect()).open(req,timeout=30) as response:
+            if apple:
+                check(type(response.status) is int and 100<=response.status<=599,'unexpected-response')
+                print(f'ASC GET [{STAGE}/http-{response.status}]', flush=True)
             check(response.status==200 and 'json' in response.headers.get('Content-Type','').lower(),'unexpected-response')
             data=response.read(4*1024*1024+1)
             check(len(data)<=4*1024*1024,'unexpected-response')
     except HTTPError as error:
         status=error.code
-        error.close()
+        try:
+            if apple:
+                check(type(status) is int and 100 <= status <= 599,'unexpected-response')
+                raise Stop(f'http-{status}/{apple_error_class(error)}') from None
+        finally:
+            error.close()
         raise Stop({401:'api-permission',403:'api-permission',429:'api-throttled'}.get(status,'api-read')) from None
     doc=json.loads(data)
     check(isinstance(doc,dict) and 'errors' not in doc,'unexpected-response')
@@ -110,8 +157,31 @@ def fetch_json(url, headers):
 
 def confirm_history(items, this_run):
     matching = [r for r in items if r['display_title']==RUN_NAME]
-    check(len(matching)==1 and matching[0]['id']==this_run and
-          matching[0]['run_attempt']==1 and matching[0]['head_sha']==os.environ['EXPECTED_SHA'],'duplicate-or-history')
+    by_id = {r['id']: r for r in matching}
+    check(this_run != PREFLIGHT_FAILURE_RUN and len(matching)==2 and
+          set(by_id)=={this_run,PREFLIGHT_FAILURE_RUN},'duplicate-or-history')
+    current=by_id[this_run]
+    previous=by_id[PREFLIGHT_FAILURE_RUN]
+    check(current['run_attempt']==1 and current['head_sha']==os.environ['EXPECTED_SHA'] and
+          previous['head_sha']==PREFLIGHT_FAILURE_SHA and previous['run_attempt']==1 and
+          previous['status']=='completed' and previous['conclusion']=='failure','duplicate-or-history')
+
+
+def confirm_previous_preflight_job(job):
+    # The immutable run and its local fixed diagnostic identify a failure before altool.
+    # No other prior failure (including an uncertain upload) is accepted for this dispatch.
+    check(job.get('id')==PREFLIGHT_FAILURE_JOB and job.get('run_id')==PREFLIGHT_FAILURE_RUN and
+          job.get('head_sha')==PREFLIGHT_FAILURE_SHA and job.get('head_branch') in (None,BRANCH) and
+          job.get('name')=='upload' and job.get('status')=='completed' and job.get('conclusion')=='failure',
+          'previous-result-unconfirmed')
+    expected={'Fetch the single approved signed artifact':'success',
+              'Verify the original signed payload and signature':'success',
+              'Check the destination and upload once':'failure',
+              'Remove transient material':'success'}
+    steps=job.get('steps')
+    check(isinstance(steps,list),'previous-result-unconfirmed')
+    reviewed=[(s.get('name'),s.get('conclusion')) for s in steps if s.get('name') in expected and s.get('status')=='completed']
+    check(len(reviewed)==len(expected) and dict(reviewed)==expected,'previous-result-unconfirmed')
 
 
 def source_jobs(document):
@@ -189,6 +259,8 @@ def fetch():
     else:
         raise Stop('incomplete-history')
     confirm_history(history,int(os.environ['GITHUB_RUN_ID']))
+    stage('known-preflight-stop')
+    confirm_previous_preflight_job(fetch_json(GIT_API+'/actions/jobs/'+str(PREFLIGHT_FAILURE_JOB),headers))
     stage('source-run')
     run=fetch_json(GIT_API+'/actions/runs/'+str(RUN),headers)
     source_jobs(fetch_json(GIT_API+'/actions/runs/'+str(RUN)+'/attempts/1/jobs?per_page=100',headers))
@@ -272,13 +344,31 @@ if(sig.length!==64)process.exit(1);process.stdout.write(input+'.'+sig.toString('
     node=Path(shutil.which('node') or '').resolve()
     trusted=(Path('/opt/homebrew'),Path('/usr/local'),Path(os.environ['RUNNER_TOOL_CACHE']).resolve())
     check(node.is_file() and any(node.is_relative_to(base) for base in trusted),'tool-error')
-    data={'kid':key_id,'iss':issuer,'now':int(time.time()),'scope':['GET '+path]}
+    data={'kid':key_id,'iss':issuer,'now':int(time.time()),'scope':[apple_get_scope(path)]}
     return asc_command([str(node),'-e',script,str(key)],cwd=key.parent,
                        input_value=json.dumps(data).encode(),timeout=15).decode('ascii')
 
 
 def asc_path(path, params=None):
     return path+('?' + urlencode(params) if params else '')
+
+
+def apple_get_scope(request_path):
+    """Express the same GET selectors in Apple's documented JWT form, apart from paging controls."""
+    parts=urlsplit(request_path)
+    check(not parts.scheme and not parts.netloc and not parts.fragment and parts.path.startswith('/v1/'), 'scope')
+    query=[]
+    keys=set()
+    for name,value in parse_qsl(parts.query,keep_blank_values=True,strict_parsing=True):
+        check(name not in keys,'scope')
+        keys.add(name)
+        if name in ('limit','cursor','sort'):
+            continue
+        check(re.fullmatch(r'(?:filter|fields)\[[A-Za-z0-9.]+\]',name) and value,'scope')
+        query.append((name,value))
+    # Brackets and comma spelling follows Apple's scope examples. The HTTP URI stays percent-encoded.
+    selectors=urlencode(query,safe='[],',quote_via=quote)
+    return 'GET '+parts.path+('?' + selectors if selectors else '')
 
 
 def safe_asc_pages(get, path):
@@ -332,20 +422,22 @@ def apple_checks(get, owner_hash):
     stage('apple-app')
     app=get(asc_path('/v1/apps/'+STORE_APP,{'fields[apps]':'bundleId'}))['data']
     check(app['type']=='apps' and app['id']==STORE_APP and app['attributes']['bundleId']==native.BUNDLE,'wrong-app')
-    stage('apple-duplicate')
+    stage('apple-build-uploads')
     uploads=safe_asc_pages(get,asc_path('/v1/apps/'+STORE_APP+'/buildUploads',{
         'filter[cfBundleShortVersionString]':native.VERSION,'filter[cfBundleVersion]':native.BUILD,
-        'filter[platform]':'IOS','fields[buildUploads]':'cfBundleVersion,cfBundleShortVersionString,platform,state','limit':10}))
+        'filter[platform]':'IOS','fields[buildUploads]':'cfBundleVersion','limit':10}))
     check(not uploads,'already-received')
+    stage('apple-builds')
     builds=safe_asc_pages(get,asc_path('/v1/builds',{'filter[app]':STORE_APP,'filter[version]':native.BUILD,
         'filter[preReleaseVersion.version]':native.VERSION,'filter[preReleaseVersion.platform]':'IOS',
-        'fields[builds]':'version,processingState','limit':10}))
+        'fields[builds]':'version','limit':10}))
     check(not builds,'already-received')
-    stage('audience')
+    stage('apple-beta-groups')
     check(not owner_hash or re.fullmatch(r'[a-f0-9]{64}',owner_hash),'owner-identity')
     groups=safe_asc_pages(get,asc_path('/v1/apps/'+STORE_APP+'/betaGroups',{
         'fields[betaGroups]':'isInternalGroup,hasAccessToAllBuilds','limit':200}))
     for group in groups:
+        stage('apple-beta-groups')
         check(group['type']=='betaGroups','unexpected-response')
         attrs=group['attributes']
         check(isinstance(attrs.get('isInternalGroup'),bool) and isinstance(attrs.get('hasAccessToAllBuilds'),bool),
@@ -355,6 +447,7 @@ def apple_checks(get, owner_hash):
         check(attrs['isInternalGroup'],'external-audience')
         gid=group['id']
         check(re.fullmatch(r'[A-Za-z0-9-]{1,80}',gid),'unexpected-response')
+        stage('apple-group-testers')
         testers=safe_asc_pages(get,asc_path('/v1/betaGroups/'+gid+'/relationships/betaTesters',{'limit':200}))
         for t in testers:
             check(t['type']=='betaTesters' and isinstance(t['id'],str) and owner_hash and
