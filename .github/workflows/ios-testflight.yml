@@ -18,11 +18,11 @@ jobs:
       github.actor_id == '266310197' && github.triggering_actor == github.actor &&
       github.event.repository.visibility == 'public' && github.event.repository.private == false &&
       github.ref == 'refs/heads/validation/rimemori-ios-signing-20261215' &&
-      github.run_number == '21' && github.run_attempt == '1' && github.sha == inputs.expected_sha
+      github.run_number == '22' && github.run_attempt == '1' && github.sha == inputs.expected_sha
     concurrency:
       group: rimemori-0-15-4-25-receipt-diagnostic
       cancel-in-progress: false
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: ios-testflight
     steps:
@@ -46,8 +46,8 @@ jobs:
           test "$GITHUB_WORKFLOW_SHA" = "$EXPECTED_SHA"
           python3 -I -B -c 'import sys; sys.exit(sys.version_info < (3, 10))'
           printf '%s  %s\n' \
-            4e138eed23027841502aba1cea4eb66704682e9163b063abd02857a62cc575a0 tool/rimemori_ios_receipt_probe.py \
-            34f55b5b2280cd2886ec73ab31c23ffe42b0a76d20f9bacb7116092ade59313b tool/rimemori_ios_receipt_core.py | /usr/bin/shasum -a 256 -c
+            ce82e34b03b8779c1031969d1aca4cece2de90bfba5fe7f9109afb1e6238fd87 tool/rimemori_ios_receipt_probe.py \
+            34f55b5b2280cd2886ec73ab31c23ffe42b0a76d20f9bacb7116092ade59313b tool/rimemori_ios_receipt_core.py | /usr/bin/sha256sum --check --strict
       - name: Observe the Apple receipt and processed build
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}

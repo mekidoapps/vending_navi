@@ -63,8 +63,8 @@ core = load_core()
 def guard(env):
     expected = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REPOSITORY": REPO,
                 "GITHUB_REPOSITORY_ID": "1192719072", "GITHUB_REPOSITORY_OWNER_ID": "266310197",
-                "GITHUB_ACTOR_ID": "266310197", "GITHUB_REF": BRANCH, "GITHUB_RUN_NUMBER": "21",
-                "GITHUB_RUN_ATTEMPT": "1", "GITHUB_JOB": "diagnose", "RUNNER_OS": "macOS",
+                "GITHUB_ACTOR_ID": "266310197", "GITHUB_REF": BRANCH, "GITHUB_RUN_NUMBER": "22",
+                "GITHUB_RUN_ATTEMPT": "1", "GITHUB_JOB": "diagnose", "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64",
                 "REPOSITORY_VISIBILITY": "public", "GITHUB_WORKFLOW_REF": REPO + "/.github/workflows/ios-testflight.yml@" + BRANCH}
     check(all(env.get(k) == v for k, v in expected.items()))
     check(env.get("GITHUB_ACTOR") == env.get("GITHUB_TRIGGERING_ACTOR") == "mekidoapps")
@@ -242,6 +242,14 @@ def diagnose(reader, emit):
     return 0
 
 
+def trusted_linux_node(resolved_path, tool_cache):
+    if tool_cache != "/opt/hostedtoolcache":
+        return False
+    if resolved_path in {"/usr/bin/node", "/usr/local/bin/node"}:
+        return True
+    return re.fullmatch(r"/opt/hostedtoolcache/node/[0-9]+\.[0-9]+\.[0-9]+/x64/bin/node", resolved_path) is not None
+
+
 def main():
     try:
         check(len(sys.argv) == 1)
@@ -249,8 +257,8 @@ def main():
         import resource
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         node = Path(shutil.which("node") or "").resolve()
-        roots = [Path("/opt/homebrew"), Path("/usr/local"), Path(os.environ["RUNNER_TOOL_CACHE"]).resolve()]
-        check(node.is_file() and any(node.is_relative_to(root) for root in roots))
+        check(node.is_file() and os.access(node, os.X_OK) and
+              trusted_linux_node(node.as_posix(), os.environ.get("RUNNER_TOOL_CACHE")))
         signing = signer(node, os.environ.pop("ASC_API_KEY_P8_BASE64"),
                          os.environ.pop("ASC_API_KEY_ID"), os.environ.pop("ASC_API_ISSUER_ID"))
         emit = lambda line: print("ASC diagnostic " + line, flush=True)
