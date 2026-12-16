@@ -1,52 +1,58 @@
-name: Rimemori internal TestFlight upload
-run-name: Rimemori internal upload 0.15.4 (25) once
+name: Rimemori App Store Connect receipt diagnostic
+run-name: Rimemori 0.15.4 (25) receipt diagnostic once
 on:
   workflow_dispatch:
     inputs:
       expected_sha:
-        description: Reviewed full commit SHA of the upload-only workflow
+        description: Full reviewed commit SHA of the GET-only diagnostic
         required: true
-        type: string
-      owner_tester_sha256:
-        description: SHA256 of the approved sole tester ID if an existing group distributes automatically
-        required: false
         type: string
 permissions:
   contents: read
-  actions: read
-concurrency:
-  group: rimemori-testflight-upload-0-15-4-25
-  cancel-in-progress: false
 jobs:
-  upload:
-    if: github.repository == 'mekidoapps/vending_navi' && github.ref == 'refs/heads/validation/rimemori-ios-signing-20261215' && github.run_attempt == 1
+  diagnose:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'mekidoapps/vending_navi' &&
+      github.repository_id == '1192719072' && github.repository_owner_id == '266310197' &&
+      github.actor_id == '266310197' && github.triggering_actor == github.actor &&
+      github.event.repository.visibility == 'public' && github.event.repository.private == false &&
+      github.ref == 'refs/heads/validation/rimemori-ios-signing-20261215' &&
+      github.run_number == '21' && github.run_attempt == '1' && github.sha == inputs.expected_sha
+    concurrency:
+      group: rimemori-0-15-4-25-receipt-diagnostic
+      cancel-in-progress: false
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 5
     environment: ios-testflight
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-      EXPECTED_SHA: ${{ inputs.expected_sha }}
-      BUILD_NUMBER: '25'
-      PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Check out the two reviewed diagnostic sources
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
           persist-credentials: false
-      - name: Fetch the single approved signed artifact
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tool/rimemori_ios_receipt_probe.py
+            /tool/rimemori_ios_receipt_core.py
+      - name: Verify the approved revision and file hashes
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -B tool/rimemori_ios_upload.py fetch
-      - name: Verify the original signed payload and signature
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -eu
+          test "${RUNNER_DEBUG:-0}" != "1"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$GITHUB_WORKFLOW_SHA" = "$EXPECTED_SHA"
+          python3 -I -B -c 'import sys; sys.exit(sys.version_info < (3, 10))'
+          printf '%s  %s\n' \
+            4e138eed23027841502aba1cea4eb66704682e9163b063abd02857a62cc575a0 tool/rimemori_ios_receipt_probe.py \
+            34f55b5b2280cd2886ec73ab31c23ffe42b0a76d20f9bacb7116092ade59313b tool/rimemori_ios_receipt_core.py | /usr/bin/shasum -a 256 -c
+      - name: Observe the Apple receipt and processed build
         env:
-          RIMEMORI_CI_TRANSFER_KEY_BASE64: ${{ secrets.RIMEMORI_CI_TRANSFER_KEY_BASE64 }}
-        run: python3 -B tool/rimemori_ios_upload.py verify
-      - name: Check the destination and upload once
-        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
           ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
-          APPROVED_OWNER_TESTER_SHA256: ${{ inputs.owner_tester_sha256 }}
-        run: python3 -B tool/rimemori_ios_upload.py send-once
-      - name: Remove transient material
-        if: always()
-        run: python3 -B tool/rimemori_ios_upload.py cleanup
+        run: python3 -I -B tool/rimemori_ios_receipt_probe.py
